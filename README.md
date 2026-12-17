@@ -1,6 +1,6 @@
 # Quiet Tab
 
-A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, and a tiny winter village along the bottom — a lit Christmas tree with carolers, kids playing in the snow, and Santa, who only visits when you press the Santa button.
+A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, and a tiny winter village along the bottom: a lit Christmas tree with carolers, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
 
 ## Install (Chrome, Mac or Windows)
 1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.
@@ -16,8 +16,9 @@ To update later: download the new ZIP, replace the folder's contents, and click 
 - `css/style.css` – look and feel; `fonts/` – Jost, bundled so it works offline (license in `fonts/OFL.txt`)
 - `js/clock.js` – time and date
 - `js/snow.js` – snowfall
+- `js/aurora.js` – northern lights on about one night in three (`?aurora=1` to preview)
 - `js/moon.js` – the moon, lit to match the real phase for the current date (hover for phase and % lit)
 - `css/scene.css` + `js/scene.js` – the winter scene; random, never loops
 - `icons/` – extension icons
 
-Preview a moment of the scene with `newtab.html?t=<sec>&seed=<n>&s=<secs since Santa was called>`, or a moon date with `?date=2026-12-24T03:00`.
+Preview a moment of the scene with `newtab.html?t=<sec>&seed=<n>&s=<secs since Santa was called>`, a moon date with `?date=2026-12-24T03:00`, or a time of night for the cabin lights with `?hour=23.5`.

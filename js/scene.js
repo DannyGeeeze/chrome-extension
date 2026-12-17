@@ -126,7 +126,7 @@
       ctx.restore();
     }
 
-    function drawCabin(t, glowBoost, doorOpen, kidWave) {
+    function drawCabin(t, glowBoost, doorOpen, kidWave, L) {
       const { gy, cabin } = layout;
       const { x, w, h } = cabin;
       const top = gy - h;
@@ -153,7 +153,8 @@
       for (let i = 0; i <= 14; i++) {
         const bx = x - 8 + (i / 14) * (w + 16);
         const by = top + 6 + Math.sin((i / 14) * Math.PI * 3) * 3 + 3;
-        const on = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.7);
+        const on = (0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.7)) * L.eaves;
+        if (L.eaves < 0.02) { ctx.globalAlpha = 1; ctx.fillStyle = "#3a3440"; ctx.fillRect(bx - 2, by - 2, 4, 4); continue; }
         const col = bulbs[i % bulbs.length];
         ctx.globalAlpha = 0.35 * on;
         ctx.fillStyle = col;
@@ -164,20 +165,22 @@
       ctx.globalAlpha = 1;
       // window glow
       const flicker = 0.85 + Math.sin(t * 7.3) * 0.05 + Math.sin(t * 3.1) * 0.05 + glowBoost * 0.3;
-      const win = (wx, wy) => {
-        band(ctx, wx + 12, wy + 11, 30, 28, "255, 200, 100", 0.3 * flicker);
-        ctx.fillStyle = C.glow;
-        ctx.globalAlpha = clamp(flicker, 0, 1);
-        ctx.fillRect(wx, wy, 24, 22);
-        ctx.globalAlpha = 1;
+      const win = (wx, wy, lit) => {
+        ctx.fillStyle = "#1c1a26"; ctx.fillRect(wx, wy, 24, 22);                     // dark glass when the light is off
+        if (lit > 0.01) {
+          band(ctx, wx + 12, wy + 11, 30, 28, "255, 200, 100", 0.3 * flicker * lit);
+          ctx.fillStyle = C.glow;
+          ctx.globalAlpha = clamp(flicker, 0, 1) * lit;
+          ctx.fillRect(wx, wy, 24, 22);
+          ctx.globalAlpha = 1;
+        }
         ctx.fillStyle = C.wallDark;
         ctx.fillRect(wx + 11, wy, 2, 22);
         ctx.fillRect(wx, wy + 10, 24, 2);
       };
-      for (const wx of [x + 28, x + w - 28]) {
-        band(ctx, wx, gy + 6, 36, 8, "255, 200, 110", 0.2 * flicker);
-      }
-      win(x + 16, top + 22);
+      band(ctx, x + 28, gy + 6, 36, 8, "255, 200, 110", 0.2 * flicker * L.left);
+      band(ctx, x + w - 28, gy + 6, 36, 8, "255, 200, 110", 0.2 * flicker * L.right);
+      win(x + 16, top + 22, L.left);
       if (kidWave > 0) {
         ctx.save();
         ctx.beginPath(); ctx.rect(x + 16, top + 22, 24, 22); ctx.clip();
@@ -187,7 +190,7 @@
         ctx.save(); ctx.translate(x + 34, top + 38); ctx.rotate(-2.4 + Math.sin(t * 10) * 0.5); ctx.fillRect(-1.5, 0, 3, 9); ctx.restore();
         ctx.restore();
       }
-      win(x + w - 40, top + 22);
+      win(x + w - 40, top + 22, L.right);
       // door
       const dx = x + w / 2 - 14;
       if (doorOpen > 0) {
@@ -765,10 +768,20 @@
 
       drawHills();
       for (const tr of trees) drawPine(tr.x, gy + 4, tr.s);
+      drawOwl();
       drawBigTree(layout.treeX, gy + 2, now);
       const doorOpen = easeInOut(seg(t, 12.9, 13.4)) - easeInOut(seg(t, 15.2, 15.7));
       const kidWave = seg(t, 15.6, 16.1) - seg(t, 24, 24.6);
-      drawCabin(now, seg(t, 12.5, 13.5) - seg(t, 16, 18), doorOpen, kidWave);
+      // late at night the cabin's lights go off one by one; Santa's knock wakes someone up
+      const hr = clockHour();
+      const wake = seg(t, 12.3, 12.9) - seg(t, 24, 26);
+      const lightsFor = (offAt) => (hr >= 6 && hr < offAt) ? 1 : 0;
+      const L = {
+        left: Math.max(follow("lw", lightsFor(22.5), 1.5), wake * 0.9),
+        eaves: follow("le", lightsFor(23.25), 1.5),
+        right: Math.max(follow("rw", lightsFor(24), 1.5), wake)
+      };
+      drawCabin(now, seg(t, 12.5, 13.5) - seg(t, 16, 18), doorOpen, Math.max(kidWave, 0) * Math.max(L.left, 0.6), L);
       // a shooting star now and then, at random
       if (now > starAt) { starP = 0; starAt = now + 30 + rng() * 60; }
       if (starP >= 0) { starP += dt / 1.1; drawShootingStar(starP); if (starP >= 1) starP = -1; }
@@ -776,6 +789,7 @@
       drawAngels();
       drawSnowmanStack(layout.snowmanX, gy + 2, now);
       for (const k of [...kids].sort((a, b) => a.y - b.y)) drawKid(k);
+      drawDog();
       drawBalls();
       drawCarolers(now, dt);
 
@@ -935,6 +949,7 @@
       rng = seed != null ? rand((seed * 48271) % 2147483646 + 1) : Math.random;
       if (seed != null) for (let i = 0; i < 4; i++) rng();
       kids.length = 0; balls.length = 0; angels.length = 0;
+      setupCritters();
       const sx = layout.snowmanX;
       const built = rng() < 0.5;
       Object.assign(snowman, built ? { b: 19, m: 14, h: 10, acc: 1 } : { b: 0, m: 0, h: 0, acc: 0 }, { rolling: null });
@@ -1236,12 +1251,181 @@
       }
     }
 
+    // ---------- the dog and the owl ----------
+    const dog = { x: 0, y: 0, face: 1, mode: "idle", t: 0, dur: 1, to: 0, hop: 0, hopV: 0, phase: 0, speed: 0, sit: 0, dig: 0, ball: null };
+    const owl = { look: 0, lookTo: 0, nextLook: 3, blinkAt: 2, blink: 0, hootAt: 25, hoot: -1, ruffle: 0 };
+
+    function setupCritters() {
+      const [lo, hi] = area();
+      Object.assign(dog, { x: lerp(lo, hi, 0.3 + rng() * 0.4), y: layout.gy + 9, face: 1, mode: "idle", t: 0, dur: 1.5, hop: 0, hopV: 0, speed: 0, sit: 0, dig: 0, ball: null });
+      Object.assign(owl, { look: 0, lookTo: 0, nextLook: 2 + rng() * 4, blinkAt: 1 + rng() * 3, blink: 0, hootAt: 20 + rng() * 40, hoot: -1, ruffle: 0 });
+    }
+
+    function updateDog(dt, santaPhase) {
+      const d = dog, [lo, hi] = area();
+      d.t += dt;
+      let want = 0;                                    // target speed, smoothed below
+      const goTo = (x, fast) => {
+        const dx = x - d.x;
+        if (Math.abs(dx) < 6) return true;
+        d.face = Math.sign(dx); want = fast ? 230 : 70;
+        return false;
+      };
+      // a snowball in the air? chase where it will land
+      if (d.mode !== "chase" && d.mode !== "dig" && balls.length && d.hop === 0) {
+        const b = balls.find((b) => !b.hit && b !== d.ball);
+        if (b) { d.mode = "chase"; d.ball = b; d.t = 0; }
+      }
+      if (santaPhase >= 0 && d.mode !== "chase" && d.mode !== "bounce") { d.mode = "bounce"; d.t = 0; d.dur = 3; }
+      switch (d.mode) {
+        case "chase": {
+          const b = d.ball, live = balls.includes(b);
+          const tx = clamp(live ? b.x1 : d.to, lo - 40, hi + 40);
+          d.to = tx;
+          const there = goTo(tx, true);
+          if (live && d.hop === 0 && Math.abs(tx - d.x) < 70 && b.dur - b.e < 0.32) { d.hopV = 170; d.hop = 0.01; }   // leap for it
+          if (!live && there) { d.mode = "dig"; d.t = 0; d.dur = 1.2; d.ball = null; }
+          else if (!live && d.t > 4) { d.mode = "idle"; d.t = 0; d.dur = 1; }
+          break;
+        }
+        case "dig":
+          d.dig = 1;
+          if (Math.random() < dt * 14) poof(d.x - d.face * 10, layout.gy + 6, 1);
+          if (d.t > d.dur) { d.dig = 0; d.mode = "idle"; d.t = 0; d.dur = 0.6 + rng(); }
+          break;
+        case "trot":
+          if (goTo(d.to, false) || d.t > 8) { d.mode = "idle"; d.t = 0; d.dur = 0.8 + rng() * 1.5; }
+          break;
+        case "zoom":
+          if (goTo(d.to, true)) { d.mode = d.t < 4 ? "zoom" : "idle"; d.to = d.x < (lo + hi) / 2 ? hi - rng() * 60 : lo + rng() * 60; if (d.mode === "idle") { d.t = 0; d.dur = 1.2; } }
+          break;
+        case "sit":
+          d.sit = 1;
+          if (d.t > d.dur) { d.sit = 0; d.mode = "idle"; d.t = 0; d.dur = 0.5; }
+          break;
+        case "bounce":
+          if (d.hop === 0 && d.t < d.dur) { d.hopV = 110; d.hop = 0.01; }
+          if (d.t > d.dur && santaPhase < 0) { d.mode = "idle"; d.t = 0; d.dur = 1; }
+          break;
+        default: {   // idle: pick something to do
+          if (d.t > d.dur) {
+            const r = rng(), k = kids[Math.floor(rng() * kids.length)];
+            d.t = 0;
+            if (r < 0.45 && k) { d.mode = "trot"; d.to = clamp(k.x + (rng() < 0.5 ? -28 : 28), lo, hi); }
+            else if (r < 0.65) { d.mode = "sit"; d.dur = 2 + rng() * 3; }
+            else if (r < 0.8) { d.mode = "zoom"; d.to = rng() < 0.5 ? lo + 30 : hi - 30; }
+            else if (r < 0.9) { d.mode = "dig"; d.dur = 1.2; }
+            else { d.mode = "trot"; d.to = clamp(d.x + (rng() - 0.5) * 300, lo, hi); }
+          }
+        }
+      }
+      d.speed = follow("dogv", want, 6);
+      d.x += d.face * d.speed * dt;
+      d.phase += dt * (4 + d.speed * 0.06);
+      if (d.hop > 0) { d.hopV -= 600 * dt; d.hop += d.hopV * dt; if (d.hop <= 0) { d.hop = 0; d.hopV = 0; poof(d.x, layout.gy + 8, 3); } }
+    }
+
+    function drawDog() {
+      const d = dog;
+      const sit = follow("dogsit", d.sit, 8), dig = follow("dogdig", d.dig, 10);
+      const face = follow("dogface", d.face, 10);
+      const run = clamp(d.speed / 230, 0, 1), trot = clamp(d.speed / 70, 0, 1);
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.fillStyle = "rgba(60, 78, 110, 0.25)";
+      ctx.beginPath(); ctx.ellipse(0, 1, 12 - Math.min(6, d.hop / 6), 2, 0, 0, 7); ctx.fill();
+      ctx.translate(0, -d.hop);
+      ctx.scale(Math.sign(face || 1) * Math.max(0.5, Math.abs(face)), 1);
+      const tilt = -sit * 0.25 + dig * 0.25 + (d.hop > 0 ? -0.2 * Math.sign(d.hopV) : 0);
+      ctx.rotate(tilt);
+      const fur = "#c98a4a", dark = "#8a5a2e";
+      // legs: a trot or a gallop
+      const ph = d.phase, amp = 3 * trot + 3 * run;
+      const leg = (lx, s) => {
+        const sw = Math.sin(ph + s) * amp;
+        ctx.fillStyle = s ? dark : fur;
+        ctx.fillRect(lx + sw - 1.2, -6, 2.6, 6 - (s ? 0 : 0));
+      };
+      leg(-7, Math.PI); leg(6, 0); leg(-5, 0); leg(8, Math.PI);
+      // tail, wagging (faster when happy)
+      const wag = Math.sin(d.t * (sit ? 9 : 14)) * 0.6;
+      ctx.strokeStyle = fur; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-10, -10); ctx.quadraticCurveTo(-15, -14 + wag * 3, -16 + wag * 2, -19); ctx.stroke();
+      // body
+      ctx.fillStyle = fur;
+      ctx.beginPath(); ctx.ellipse(0, -9, 11, 5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#e8c79a"; ctx.beginPath(); ctx.ellipse(1, -6.5, 7, 2.2, 0, 0, 7); ctx.fill();
+      // head (dips to sniff or dig)
+      const hx = 11, hy = -15 + dig * 7;
+      ctx.fillStyle = "#d23a33"; ctx.fillRect(hx - 4, hy + 3.5, 4, 2);                // collar
+      ctx.fillStyle = fur; ctx.beginPath(); ctx.arc(hx, hy, 4.6, 0, 7); ctx.fill();
+      ctx.fillRect(hx + 2, hy - 0.5, 5.5, 3.8);                                       // snout
+      ctx.fillStyle = "#1d1b1e"; ctx.fillRect(hx + 6.5, hy - 0.8, 1.8, 1.8); ctx.fillRect(hx + 1.2, hy - 2.2, 1.3, 1.3);
+      ctx.fillStyle = dark;                                                            // floppy ear flaps as it runs
+      ctx.save(); ctx.translate(hx - 2, hy - 3); ctx.rotate(0.3 + run * 0.6 * Math.sin(ph * 2)); ctx.fillRect(-1.5, 0, 3.2, 6); ctx.restore();
+      ctx.restore();
+    }
+
+    function updateOwl(dt, sleighX) {
+      const o = owl;
+      o.nextLook -= dt; o.blinkAt -= dt; o.hootAt -= dt;
+      if (sleighX != null) o.lookTo = clamp((sleighX - layout.trees[1].x) / 300, -1, 1);   // watches Santa go by
+      else if (o.nextLook <= 0) { o.lookTo = [-1, -0.6, 0, 0, 0.6, 1][Math.floor(rng() * 6)]; o.nextLook = 2.5 + rng() * 5; }
+      o.look = follow("owlLook", o.lookTo, 7);
+      if (o.blinkAt <= 0) { o.blink = 0.16; o.blinkAt = 2.5 + rng() * 4; }
+      o.blink = Math.max(0, o.blink - dt);
+      if (o.hootAt <= 0) { o.hoot = 0; o.hootAt = 35 + rng() * 60; }
+      if (o.hoot >= 0) { o.hoot += dt; if (o.hoot > 2.6) o.hoot = -1; }
+    }
+
+    function drawOwl() {
+      const tr = layout.trees[1]; if (!tr) return;
+      const o = owl, s = tr.s;
+      const x = tr.x + 15 * s, y = layout.gy + 4 - 36 * s;     // on a branch, right side of the pine
+      const puff = o.hoot >= 0 ? Math.sin(Math.min(1, o.hoot / 0.4) * Math.PI) * 0.12 : 0;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1 + puff, 1 + puff);
+      ctx.fillStyle = "#5e5244";
+      ctx.beginPath(); ctx.ellipse(0, -7, 5.5, 7.5, 0, 0, 7); ctx.fill();            // body
+      ctx.fillStyle = "#b8a68a"; ctx.beginPath(); ctx.ellipse(0, -5, 3.4, 4.8, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#4a4036"; ctx.fillRect(-4.5, -2, 2, 2.5); ctx.fillRect(2.5, -2, 2, 2.5);   // wings tucked
+      ctx.fillStyle = "#e0a634"; ctx.fillRect(-2.5, 0, 2, 1.4); ctx.fillRect(0.5, 0, 2, 1.4);  // feet
+      // head swivels to look around
+      const lx = o.look * 1.8;
+      ctx.fillStyle = "#6b5d4d";
+      ctx.beginPath(); ctx.arc(lx * 0.4, -15.5, 5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(lx * 0.4 - 5, -17); ctx.lineTo(lx * 0.4 - 4.5, -22.5); ctx.lineTo(lx * 0.4 - 2, -19); ctx.fill();   // ear tufts
+      ctx.beginPath(); ctx.moveTo(lx * 0.4 + 5, -17); ctx.lineTo(lx * 0.4 + 4.5, -22.5); ctx.lineTo(lx * 0.4 + 2, -19); ctx.fill();
+      for (const ex of [-2.1, 2.1]) {
+        const cx = ex + lx;
+        if (o.blink > 0) { ctx.fillStyle = "#2a241e"; ctx.fillRect(cx - 1.8, -16, 3.6, 0.9); continue; }
+        ctx.fillStyle = "#f4e3a1"; ctx.beginPath(); ctx.arc(cx, -15.8, 1.9, 0, 7); ctx.fill();
+        ctx.fillStyle = "#1d1b1e"; ctx.fillRect(cx - 0.6 + o.look * 0.5, -16.4, 1.2, 1.2);
+      }
+      ctx.fillStyle = "#e0a634";
+      ctx.beginPath(); ctx.moveTo(lx - 0.9, -14.2); ctx.lineTo(lx + 0.9, -14.2); ctx.lineTo(lx, -12.4); ctx.fill();   // beak
+      ctx.restore();
+      if (o.hoot >= 0) {   // a soft "hoo hoo"
+        const a = Math.min(1, o.hoot * 3) * (1 - clamp((o.hoot - 1.6) / 1, 0, 1));
+        ctx.fillStyle = `rgba(216, 224, 238, ${0.7 * a})`;
+        ctx.font = "italic 300 9px Jost, Inter, sans-serif";
+        ctx.fillText("hoo", x + 8, y - 24 - o.hoot * 5);
+        if (o.hoot > 0.7) ctx.fillText("hoo", x + 16, y - 33 - (o.hoot - 0.7) * 5);
+      }
+    }
+
     // ---------- run ----------
     const params = new URLSearchParams(location.search);
     const fixedT = params.has("t") ? parseFloat(params.get("t")) : null;      // for previews: jump to this moment
     const fixedS = params.has("s") ? parseFloat(params.get("s")) : null;      // ...with Santa called this long ago
     const seed = params.has("seed") ? parseInt(params.get("seed"), 10) : null;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const fixedHour = params.has("hour") ? parseFloat(params.get("hour")) : null;   // previews: ?hour=23.5
+    function clockHour() {
+      if (fixedHour != null) return fixedHour;
+      const d = new Date(); return d.getHours() + d.getMinutes() / 60;
+    }
     const SANTA_LEN = 36;
     let now = 0, santaT = null, santaRuns = 0, last = null, onChange = null;
 
@@ -1253,6 +1437,9 @@
       }
       const phase = santaT == null ? -1 : santaT > 0.5 && santaT < 6.5 ? santaRuns * 2 : santaT > 19.6 && santaT < 25 ? santaRuns * 2 + 1 : -1;
       updateKids(dt, phase);
+      updateDog(dt, phase);
+      const sp0 = santaT == null ? null : sleighPose(santaT);
+      updateOwl(dt, sp0 ? sp0.x : null);
       draw(now, santaT, dt);
     }
 

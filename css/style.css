@@ -80,3 +80,15 @@ body {
   width: 160px;
   height: 160px;
 }
+
+/* northern lights on some nights (js/aurora.js); drawn tiny, softened here */
+#aurora {
+  position: fixed;
+  top: -2vh;
+  left: -5vw;
+  width: 110vw;
+  height: 52vh;
+  filter: blur(7px);
+  opacity: 0.85;
+  pointer-events: none;
+}
