@@ -1,6 +1,6 @@
 # Quiet Tab
 
-A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, and a tiny winter village along the bottom: a lit Christmas tree with carolers, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
+A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, and a countdown to Christmas, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
 
 ## Install (Chrome, Mac or Windows)
 1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.
@@ -14,7 +14,8 @@ To update later: download the new ZIP, replace the folder's contents, and click 
 - `manifest.json` – extension config (Manifest V3)
 - `newtab.html` – the page
 - `css/style.css` – look and feel; `fonts/` – Jost, bundled so it works offline (license in `fonts/OFL.txt`)
-- `js/clock.js` – time and date
+- `js/clock.js` – time, date and days until Christmas
+- `js/wind.js` – a gentle shared breeze that tilts the snow and carries the chimney smoke
 - `js/snow.js` – snowfall
 - `js/aurora.js` – northern lights on about one night in three (`?aurora=1` to preview)
 - `js/moon.js` – the moon, lit to match the real phase for the current date (hover for phase and % lit)

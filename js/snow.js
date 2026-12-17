@@ -55,10 +55,13 @@
 
   function step() {
     if (!running) return;
+    const wind = window.QuietWind ? window.QuietWind.now() : 0;   // shared with the chimney smoke
     for (const f of flakes) {
       f.phase += f.phaseSpeed;
       f.y += f.speed;
-      f.x += Math.sin(f.phase) * f.sway;
+      f.x += Math.sin(f.phase) * f.sway + wind * (0.25 + f.speed * 0.6);   // bigger, nearer flakes get pushed more
+      if (f.x > width + 20) f.x -= width + 40;
+      if (f.x < -20) f.x += width + 40;
       if (f.y > height * FALL_DISTANCE) Object.assign(f, makeFlake(false));
     }
     draw();

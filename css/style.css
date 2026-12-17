@@ -63,6 +63,15 @@ body {
   line-height: 1;
 }
 
+.countdown {
+  margin-top: 12px;
+  font-size: clamp(11px, 1.1vw, 14px);
+  font-weight: 300;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #5d6573;
+}
+
 .date {
   margin-top: 18px;
   font-size: clamp(14px, 1.6vw, 20px);

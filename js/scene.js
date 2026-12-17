@@ -68,12 +68,13 @@
       const cabinX = Math.round(Math.min(w - 260, Math.max(w * 0.79, treeX + 700)));   // cabin left edge
       const r = rand(11);
       const trees = [];
-      for (const f of [0.065, 0.105, 0.15]) trees.push({ x: f * w, s: 0.7 + r() * 0.6 });
+      for (const f of [0.014, 0.038, 0.24]) trees.push({ x: f * w, s: 0.7 + r() * 0.6 });   // two on the sledding hill, one at its foot
       const rx0 = cabinX + 235;                         // a few pines past the lamp
       for (let i = 0; i < 3; i++) { const x = lerp(rx0, w - 18, i / 2); if (x <= w) trees.push({ x, s: 0.7 + r() * 0.6 }); else r(); }
       return {
         gy,
         treeX,
+        hill: { xs: -80, xp: Math.round(w * 0.06), xe: Math.round(w * 0.2), h: 58 },
         cabin: { x: cabinX, w: 150, h: 78 },
         landX: cabinX - 420,                              // sleigh rear when parked
         snowmanX: Math.round(Math.min(w * 0.30, treeX - 240)),
@@ -715,6 +716,11 @@
         const p = particles[i];
         p.life -= dt;
         if (p.life <= 0) { particles.splice(i, 1); continue; }
+        if (p.kind === "smoke") {   // carried by the same breeze that tilts the snow
+          const w = window.QuietWind ? window.QuietWind.at(now) : 0.4;
+          p.vx += (8 + w * 48 - p.vx) * Math.min(1, dt * 0.7);
+          p.vy += (-14 + w * 4 - p.vy) * Math.min(1, dt * 0.5);
+        }
         p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g || 0) * dt;
       }
     }
@@ -767,8 +773,10 @@
       ctx.clearRect(0, 0, W, H);
 
       drawHills();
-      for (const tr of trees) drawPine(tr.x, gy + 4, tr.s);
+      drawSledHill();
+      for (const tr of trees) drawPine(tr.x, gy + 4 - hillLift(tr.x), tr.s);
       drawOwl();
+      drawSledders();
       drawBigTree(layout.treeX, gy + 2, now);
       const doorOpen = easeInOut(seg(t, 12.9, 13.4)) - easeInOut(seg(t, 15.2, 15.7));
       const kidWave = seg(t, 15.6, 16.1) - seg(t, 24, 24.6);
@@ -950,13 +958,14 @@
       if (seed != null) for (let i = 0; i < 4; i++) rng();
       kids.length = 0; balls.length = 0; angels.length = 0;
       setupCritters();
+      setupSledders();
       const sx = layout.snowmanX;
       const built = rng() < 0.5;
       Object.assign(snowman, built ? { b: 19, m: 14, h: 10, acc: 1 } : { b: 0, m: 0, h: 0, acc: 0 }, { rolling: null });
       for (let i = 0; i < 3; i++) {
         kids.push({
           id: i, look: KID_LOOKS[i],
-          x: sx + (i - 1) * 160 + (rng() - 0.5) * 60, y: layout.gy + 4 + i * 3,
+          x: clamp(sx + (i - 1) * 160 + (rng() - 0.5) * 60, area()[0], area()[1]), y: layout.gy + 4 + i * 3,
           face: rng() < 0.5 ? 1 : -1, act: null, queue: [],
           pose: { stride: 0, crouch: 0, arm: 0.2, arm2: -0.2, lean: 0, lie: 0, sit: 0, hop: 0 },
           phase: rng() * 10, waved: -1
@@ -965,10 +974,10 @@
       if (!built) {
         const [a, b] = kids;
         a.queue = [
-          { type: "walk", to: sx - 300 },
-          { type: "push", part: "b", from: sx - 300, to: sx - 26, r0: 4, r1: 19, dur: 9 },
-          { type: "walk", to: sx - 220 },
-          { type: "push", part: "h", from: sx - 220, to: sx - 40, r0: 3, r1: 10, dur: 5 },
+          { type: "walk", to: Math.max(area()[0], sx - 300) },
+          { type: "push", part: "b", from: Math.max(area()[0], sx - 300), to: sx - 26, r0: 4, r1: 19, dur: 9 },
+          { type: "walk", to: Math.max(area()[0], sx - 220) },
+          { type: "push", part: "h", from: Math.max(area()[0], sx - 220), to: sx - 40, r0: 3, r1: 10, dur: 5 },
           { type: "wait", until: () => snowman.m > 0 },
           { type: "lift", part: "h", dur: 1 }
         ];
@@ -985,7 +994,7 @@
     }
 
     const busy = (k) => k.act && ["push", "lift", "decorate", "angel", "hit", "wait"].includes(k.act.type) || k.queue.length > 0;
-    const area = () => [W * 0.17, layout.treeX - 210];   // kids keep to the left of the tree and carolers
+    const area = () => [Math.max(W * 0.17, layout.hill.xe + 60), layout.treeX - 210];   // kids keep to the left of the tree and carolers
 
     function pickAct(k) {
       const [lo, hi] = area();
@@ -1381,7 +1390,7 @@
     function drawOwl() {
       const tr = layout.trees[1]; if (!tr) return;
       const o = owl, s = tr.s;
-      const x = tr.x + 15 * s, y = layout.gy + 4 - 36 * s;     // on a branch, right side of the pine
+      const x = tr.x + 15 * s, y = layout.gy + 4 - hillLift(tr.x) - 36 * s;     // on a branch, right side of the pine
       const puff = o.hoot >= 0 ? Math.sin(Math.min(1, o.hoot / 0.4) * Math.PI) * 0.12 : 0;
       ctx.save();
       ctx.translate(x, y);
@@ -1415,6 +1424,126 @@
       }
     }
 
+    // ---------- the sledding hill ----------
+    // Height of the hill above the flat ground at x (0 off the hill).
+    function hillLift(x) {
+      const h = layout.hill; if (!h) return 0;
+      if (x <= h.xp) { const u = clamp((x - h.xs) / (h.xp - h.xs), 0, 1); return h.h * u * u * (3 - 2 * u); }
+      const u = clamp((x - h.xp) / (h.xe - h.xp), 0, 1);
+      return h.h * (1 - u * u * (3 - 2 * u));
+    }
+    const hillSlope = (x) => Math.atan2(hillLift(x - 4) - hillLift(x + 4), 8);   // > 0 going downhill to the right
+
+    function drawSledHill() {
+      const h = layout.hill, { gy } = layout;
+      ctx.fillStyle = C.snowLight;
+      ctx.beginPath(); ctx.moveTo(-10, gy + 20);
+      for (let x = -10; x <= h.xe + 40; x += 8) ctx.lineTo(x, gy - 6 - hillLift(x) + Math.sin(x / 67) * 2 * (hillLift(x) > 1 ? 0 : 1));
+      ctx.lineTo(h.xe + 40, gy + 20); ctx.closePath(); ctx.fill();
+      // sled tracks down the slope
+      ctx.strokeStyle = "rgba(140, 158, 188, 0.45)"; ctx.lineWidth = 1.2;
+      for (const off of [3, 7]) {
+        ctx.beginPath();
+        for (let x = h.xp + 10; x <= h.xe + 90; x += 8) { const y = gy + off - hillLift(x); x === h.xp + 10 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+    }
+
+    const SLED_LOOKS = [
+      { coat: "#d23a33", hat: "#f2c94c", scarf: "#3aa7a0" },
+      { coat: "#2f4a7a", hat: "#4fd18b", scarf: "#f2c94c" }
+    ];
+    const sledders = [];
+    function setupSledders() {
+      sledders.length = 0;
+      const h = layout.hill;
+      SLED_LOOKS.forEach((look, i) => {
+        const top = h.xp + 14 + i * 6;
+        sledders.push({
+          look, x: i ? lerp(top, h.xe + 60, 0.5) : top, y: 0, face: i ? -1 : 1, phase: rng() * 10,
+          mode: i ? "trudge" : "wait", t: 0, dur: i ? 0 : 1 + rng() * 2, top, stop: h.xe + 60, x0: 0,
+          pose: { stride: 0, crouch: 0, arm: 0.2, arm2: -0.2, lean: 0, lie: 0, sit: i ? 0 : 1, hop: 0, face: i ? -1 : 1 }
+        });
+      });
+    }
+
+    function updateSledders(dt) {
+      const h = layout.hill, gy = layout.gy;
+      sledders.forEach((k, i) => {
+        k.t += dt;
+        let sit = 0, stride = 0, arm = 0.2, arm2 = -0.2, lean = 0;
+        const f = (key, v, rate) => follow("sl" + i + key, v, rate);
+        if (k.mode === "wait") {                         // sitting on the sled at the top, getting ready
+          k.x = k.top; k.face = 1; sit = 1; arm = 0.9; arm2 = 0.9;
+          if (k.t > k.dur) { k.mode = "ride"; k.t = 0; k.dur = 4 + rng() * 0.8; k.x0 = k.x; k.stop = h.xe + 50 + rng() * 60; }
+        } else if (k.mode === "ride") {                  // slow start, speeds up down the slope, glides to a stop
+          const p = clamp(k.t / k.dur, 0, 1);
+          const e = p < 0.6 ? 0.6 * easeIn(p / 0.6) : 0.6 + 0.4 * easeOut((p - 0.6) / 0.4);
+          k.x = lerp(k.x0, k.stop, e); k.face = 1; sit = 1;
+          const fast = Math.sin(p * Math.PI);
+          arm = 0.9 - fast * 3.0; arm2 = 0.9 - fast * 2.6;   // arms up on the way down
+          lean = hillSlope(k.x);
+          if (p > 0.45 && p < 0.8 && Math.random() < dt * 30) poof(k.x - 14, gy + 6 - hillLift(k.x - 14), 1);
+          if (p >= 1) { k.mode = "getoff"; k.t = 0; }
+        } else if (k.mode === "getoff") {
+          sit = k.t < 0.6 ? 1 : 0; k.face = k.t < 0.9 ? 1 : -1;
+          if (k.t > 1.4) { k.mode = "trudge"; k.t = 0; }
+        } else if (k.mode === "trudge") {                // trudge back up, pulling the sled
+          k.face = -1; stride = 1; arm2 = 0.9; arm = -0.3;
+          const steep = hillSlope(k.x);
+          lean = 0.12 + steep * 1.2;
+          const v = 26 * (1 - steep * 1.4);
+          k.x = Math.max(k.top, k.x - v * dt);
+          k.phase += dt * 6;
+          if (k.x <= k.top) { k.mode = "turn"; k.t = 0; }
+        }
+        if (k.mode === "turn") {                         // turn around and sit down on the sled
+          k.face = k.t < 0.5 ? -1 : 1; sit = k.t > 0.7 ? 1 : 0;
+          if (k.t > 1.2) { k.mode = "wait"; k.t = 0; k.dur = 1.5 + rng() * 4; }
+        }
+        k.y = gy + 4 - hillLift(k.x);
+        const p = k.pose;
+        p.sit = f("si", sit, 10); p.stride = f("st", stride, 8); p.arm = f("a1", arm, 9); p.arm2 = f("a2", arm2, 9);
+        p.lean = f("ln", lean, 10); p.face = f("fc", k.face, 9);
+        // where the sled is: under them when riding or waiting, otherwise trailing on its rope
+        const behind = k.mode === "trudge" || (k.mode === "turn" && k.t < 0.7) ? 1 : 0;
+        const sb = f("sb", behind, 5);
+        k.sledX = k.x + sb * 26;
+        k.sledFace = f("sf", behind ? -1 : 1, 6);
+      });
+    }
+
+    function drawSled(x, face) {
+      const y = layout.gy + 6 - hillLift(x), a = hillSlope(x);
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(a);
+      ctx.scale(Math.sign(face || 1) * Math.max(0.4, Math.abs(face)), 1);
+      ctx.fillStyle = "#8f1f1f"; ctx.fillRect(-13, -1.5, 26, 1.5);                        // runner
+      ctx.strokeStyle = "#8f1f1f"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(12, -0.8); ctx.quadraticCurveTo(17, -1, 16, -6); ctx.stroke();   // curled front
+      ctx.fillStyle = "#c8322f"; ctx.fillRect(-12, -5.5, 24, 3.2);                         // deck
+      ctx.fillStyle = "#e0a634"; ctx.fillRect(-12, -5.5, 24, 0.9);
+      ctx.restore();
+    }
+
+    function drawSledders() {
+      for (const k of sledders) {
+        const riding = k.mode === "ride" || k.mode === "wait" || (k.mode === "getoff" && k.t < 0.6) || (k.mode === "turn" && k.t > 0.7);
+        if (!riding) {
+          // rope from the hand back to the sled
+          const hx = k.x - k.face * 4 * KS, hy = k.y - 16 * KS;
+          const sx = k.sledX + k.sledFace * 15, sy = layout.gy + 1 - hillLift(k.sledX + k.sledFace * 15);
+          ctx.strokeStyle = "rgba(60, 50, 40, 0.8)"; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo((hx + sx) / 2, Math.max(hy, sy) + 3, sx, sy); ctx.stroke();
+        }
+        drawSled(k.sledX, k.sledFace);
+        const save = k.y;
+        if (riding) k.y -= 4;
+        drawKid(k);
+        k.y = save;
+      }
+    }
+
     // ---------- run ----------
     const params = new URLSearchParams(location.search);
     const fixedT = params.has("t") ? parseFloat(params.get("t")) : null;      // for previews: jump to this moment
@@ -1438,6 +1567,7 @@
       const phase = santaT == null ? -1 : santaT > 0.5 && santaT < 6.5 ? santaRuns * 2 : santaT > 19.6 && santaT < 25 ? santaRuns * 2 + 1 : -1;
       updateKids(dt, phase);
       updateDog(dt, phase);
+      updateSledders(dt);
       const sp0 = santaT == null ? null : sleighPose(santaT);
       updateOwl(dt, sp0 ? sp0.x : null);
       draw(now, santaT, dt);
