@@ -1,0 +1,1315 @@
+// Scene: a snowy hillside with a big lit-up Christmas tree and carolers in the middle, and a cabin, where Santa's sleigh lands,
+// drops off presents, and takes off again, but only when someone presses the Santa
+// button. In between, kids play in the snow, picking what to do at random so it never loops.
+(function (global) {
+  const H = 440;   // tall enough that the sleigh never leaves the canvas while flying
+  const S = 1.3; // character scale
+  const K = 0.55; // whole scene scale: keeps it small and quiet
+
+  const C = {
+    snowLight: "#e9eef6", snowMid: "#c9d4e4", snowShadow: "#9fb0c8",
+    hillFar: "#1a2233", hillNear: "#232d42",
+    pine: "#1f5a45", pineDark: "#174636",
+    trunk: "#5b3a26",
+    wall: "#6b3f2a", wallDark: "#53301f", roof: "#3a2a2a",
+    glow: "#ffcf6e", glowDeep: "#f59f3a",
+    sleigh: "#c8322f", sleighDark: "#8f1f1f", gold: "#e8b84a",
+    deer: "#9a6640", deerDark: "#6e4529", belly: "#d9b48a", antler: "#d8bc8e",
+    suit: "#d23a33", fur: "#f4f1ea", skin: "#f1c6a0", boot: "#1d1b1e", belt: "#1d1b1e",
+    sack: "#3f7a4f"
+  };
+
+  // ---------- helpers ----------
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+  const easeInOut = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const easeIn = (t) => t * t * t;
+
+  // Flat, stepped glow (three hard-edged rings) instead of a smooth gradient.
+  function band(ctx, x, y, rx, ry, rgb, a) {
+    for (let i = 0; i < 3; i++) {
+      const k = 1 - i / 3;
+      ctx.fillStyle = `rgba(${rgb}, ${a / 3})`;
+      ctx.beginPath(); ctx.ellipse(x, y, rx * k, ry * k, 0, 0, 7); ctx.fill();
+    }
+  }
+
+  function rand(seed) {
+    let s = seed;
+    return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  }
+
+  function start(canvas) {
+    const ctx = canvas.getContext("2d");
+    let W = 0, dpr = 1, layout = null;
+    const particles = [];
+    // Smoothed values, so poses ease from one to the next instead of snapping.
+    const sm = {};
+    let curDt = 0.016;
+    function follow(key, target, rate) {
+      if (sm[key] == null) sm[key] = target;
+      sm[key] += (target - sm[key]) * (1 - Math.exp(-curDt * rate));
+      return sm[key];
+    }
+
+    function resize() {
+      dpr = window.devicePixelRatio || 1;
+      W = (canvas.clientWidth || window.innerWidth) / K;
+      canvas.width = W * K * dpr;
+      canvas.height = H * K * dpr;
+      layout = makeLayout(W);
+    }
+
+    function makeLayout(w) {
+      const gy = H - 46;                         // where feet touch the ground
+      const treeX = Math.round(w * 0.5);          // the big Christmas tree, center stage
+      const cabinX = Math.round(Math.min(w - 260, Math.max(w * 0.79, treeX + 700)));   // cabin left edge
+      const r = rand(11);
+      const trees = [];
+      for (const f of [0.065, 0.105, 0.15]) trees.push({ x: f * w, s: 0.7 + r() * 0.6 });
+      const rx0 = cabinX + 235;                         // a few pines past the lamp
+      for (let i = 0; i < 3; i++) { const x = lerp(rx0, w - 18, i / 2); if (x <= w) trees.push({ x, s: 0.7 + r() * 0.6 }); else r(); }
+      return {
+        gy,
+        treeX,
+        cabin: { x: cabinX, w: 150, h: 78 },
+        landX: cabinX - 420,                              // sleigh rear when parked
+        snowmanX: Math.round(Math.min(w * 0.30, treeX - 240)),
+        lampX: cabinX + 150 + 30,
+        trees,
+        far: Array.from({ length: 9 }, (_, i) => ({ x: (i / 8) * w + (r() - 0.5) * 160, rx: 260 + r() * 220, ry: 4 + r() * 18 }))
+      };
+    }
+
+    // ---------- static pieces ----------
+    function drawHills() {
+      const { gy, far } = layout;
+      ctx.fillStyle = C.hillFar;
+      for (const h of far) {
+        ctx.beginPath();
+        ctx.ellipse(h.x, gy + 10, h.rx, h.ry + 30, 0, Math.PI, 0);
+        ctx.fill();
+      }
+      // snowy ground
+      ctx.fillStyle = C.snowLight;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W + 20; x += 20) ctx.lineTo(x, gy - 6 + Math.sin(x / 180) * 5 + Math.sin(x / 67) * 2);
+      ctx.lineTo(W + 20, H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = C.snowMid; ctx.fillRect(0, gy + 18, W, H);
+      ctx.fillStyle = C.snowShadow; ctx.fillRect(0, gy + 34, W, H);
+    }
+
+    function drawPine(x, base, s) {
+      ctx.save();
+      ctx.translate(x, base);
+      ctx.scale(s, s);
+      ctx.fillStyle = C.trunk;
+      ctx.fillRect(-4, -12, 8, 14);
+      const tiers = [[-12, 34, 30], [-34, 27, 28], [-54, 20, 26]];
+      for (const [y, half, h] of tiers) {
+        ctx.fillStyle = C.pine;
+        ctx.beginPath();
+        ctx.moveTo(-half, y); ctx.lineTo(0, y - h); ctx.lineTo(half, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = C.pineDark;
+        ctx.beginPath();
+        ctx.moveTo(0, y - h); ctx.lineTo(half, y); ctx.lineTo(0, y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = C.snowLight;
+        ctx.beginPath();
+        ctx.moveTo(-half * 0.5, y - h * 0.5); ctx.lineTo(0, y - h); ctx.lineTo(half * 0.5, y - h * 0.5);
+        ctx.quadraticCurveTo(0, y - h * 0.38, -half * 0.5, y - h * 0.5); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawCabin(t, glowBoost, doorOpen, kidWave) {
+      const { gy, cabin } = layout;
+      const { x, w, h } = cabin;
+      const top = gy - h;
+      // walls
+      ctx.fillStyle = C.wall;
+      ctx.fillRect(x, top, w, h);
+      ctx.fillStyle = C.wallDark;
+      for (let i = 1; i < 6; i++) ctx.fillRect(x, top + i * (h / 6), w, 2);
+      // chimney
+      ctx.fillStyle = "#4a3a3a";
+      ctx.fillRect(x + w - 40, top - 56, 18, 40);
+      ctx.fillStyle = C.snowLight;
+      ctx.fillRect(x + w - 43, top - 60, 24, 6);
+      // roof
+      ctx.fillStyle = C.roof;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, top + 4); ctx.lineTo(x + w / 2, top - 46); ctx.lineTo(x + w + 14, top + 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = C.snowLight;
+      ctx.beginPath();
+      ctx.moveTo(x - 16, top + 4); ctx.lineTo(x + w / 2, top - 50); ctx.lineTo(x + w + 16, top + 4);
+      ctx.quadraticCurveTo(x + w / 2, top - 30, x - 16, top + 4); ctx.fill();
+      // string lights along the eaves
+      const bulbs = ["#ff5a4f", "#ffd34f", "#4fd18b", "#5aa8ff", "#ff8be0"];
+      for (let i = 0; i <= 14; i++) {
+        const bx = x - 8 + (i / 14) * (w + 16);
+        const by = top + 6 + Math.sin((i / 14) * Math.PI * 3) * 3 + 3;
+        const on = 0.55 + 0.45 * Math.sin(t * 2.2 + i * 1.7);
+        const col = bulbs[i % bulbs.length];
+        ctx.globalAlpha = 0.35 * on;
+        ctx.fillStyle = col;
+        ctx.fillRect(bx - 5, by - 5, 10, 10);
+        ctx.globalAlpha = 0.6 + 0.4 * on;
+        ctx.fillRect(bx - 2.5, by - 2.5, 5, 5);
+      }
+      ctx.globalAlpha = 1;
+      // window glow
+      const flicker = 0.85 + Math.sin(t * 7.3) * 0.05 + Math.sin(t * 3.1) * 0.05 + glowBoost * 0.3;
+      const win = (wx, wy) => {
+        band(ctx, wx + 12, wy + 11, 30, 28, "255, 200, 100", 0.3 * flicker);
+        ctx.fillStyle = C.glow;
+        ctx.globalAlpha = clamp(flicker, 0, 1);
+        ctx.fillRect(wx, wy, 24, 22);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = C.wallDark;
+        ctx.fillRect(wx + 11, wy, 2, 22);
+        ctx.fillRect(wx, wy + 10, 24, 2);
+      };
+      for (const wx of [x + 28, x + w - 28]) {
+        band(ctx, wx, gy + 6, 36, 8, "255, 200, 110", 0.2 * flicker);
+      }
+      win(x + 16, top + 22);
+      if (kidWave > 0) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x + 16, top + 22, 24, 22); ctx.clip();
+        ctx.fillStyle = `rgba(70, 40, 30, ${0.85 * kidWave})`;
+        ctx.beginPath(); ctx.arc(x + 28, top + 34, 5, 0, 7); ctx.fill();
+        ctx.fillRect(x + 22, top + 39, 12, 8);
+        ctx.save(); ctx.translate(x + 34, top + 38); ctx.rotate(-2.4 + Math.sin(t * 10) * 0.5); ctx.fillRect(-1.5, 0, 3, 9); ctx.restore();
+        ctx.restore();
+      }
+      win(x + w - 40, top + 22);
+      // door
+      const dx = x + w / 2 - 14;
+      if (doorOpen > 0) {
+        // warm light from inside, spilling onto the snow
+        ctx.fillStyle = C.glow;
+        ctx.fillRect(dx, gy - 44, 28, 44);
+        band(ctx, dx + 14, gy + 4, 80, 16, "255, 200, 110", 0.4 * doorOpen);
+        ctx.fillStyle = `rgba(255, 220, 150, ${0.3 * doorOpen})`;
+        ctx.beginPath(); ctx.moveTo(dx, gy); ctx.lineTo(dx + 28, gy); ctx.lineTo(dx + 50, gy + 16); ctx.lineTo(dx - 22, gy + 16); ctx.closePath(); ctx.fill();
+      }
+      // the door swings in (gets narrower as it opens)
+      const dw = 28 * (1 - 0.8 * doorOpen);
+      ctx.fillStyle = "#3b2418";
+      ctx.fillRect(dx, gy - 44, dw, 44);
+      if (doorOpen < 0.5) {
+        ctx.fillStyle = C.gold;
+        ctx.beginPath(); ctx.arc(x + w / 2 + 8, gy - 22, 2, 0, 7); ctx.fill();
+      }
+      // wreath
+      ctx.save();
+      ctx.globalAlpha = 1 - doorOpen;
+      ctx.strokeStyle = "#2f7a4a"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(x + w / 2, gy - 33, 7, 0, 7); ctx.stroke();
+      ctx.fillStyle = "#d33";
+      ctx.beginPath(); ctx.arc(x + w / 2, gy - 26, 2.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawLamp(x, base, t) {
+      band(ctx, x, base - 74, 40, 40, "255, 210, 120", 0.2);
+      ctx.fillStyle = "rgba(255, 210, 120, 0.12)";
+      ctx.beginPath(); ctx.ellipse(x, base, 40, 6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#2b2f3a";
+      ctx.fillRect(x - 2, base - 66, 4, 66);
+      ctx.fillRect(x - 6, base - 4, 12, 4);
+      ctx.fillStyle = C.glow;
+      ctx.fillRect(x - 6, base - 80, 12, 13);
+      ctx.fillStyle = "#2b2f3a";
+      ctx.beginPath(); ctx.moveTo(x - 9, base - 80); ctx.lineTo(x, base - 88); ctx.lineTo(x + 9, base - 80); ctx.fill();
+      ctx.fillStyle = C.snowLight; ctx.fillRect(x - 8, base - 84, 16, 3);
+    }
+
+    // ---------- the big tree and the carolers ----------
+    const LIGHT_COLORS = ["255, 92, 80", "255, 206, 90", "110, 170, 255", "120, 225, 140", "255, 140, 210"];
+    const TREE_S = 1.15;   // the tree's own scale
+    const TREE_TIERS = [[-16, 100, 52], [-44, 87, 48], [-71, 74, 44], [-96, 61, 40], [-119, 47, 36], [-140, 33, 34]];   // [bottom, half width, height]
+    const halfAt = (yb, half, h, yy) => half * (1 - (yb - yy) / h);
+    const treeDeco = (() => {
+      const r = rand(5), orn = [], canes = [], cols = ["#d23a33", "#e8b84a", "#3d6fd1", "#c4c9d4", "#8a63d2", "#e0703a"];
+      TREE_TIERS.forEach(([yb, half, h], ti) => {
+        const n = 5 - Math.floor(ti / 2);
+        for (let i = 0; i < n; i++) {
+          const yy = yb - h * (0.3 + r() * 0.25);
+          const room = halfAt(yb, half, h, yy) * 0.82;
+          orn.push({ x: lerp(-room, room, (i + 0.5) / n + (r() - 0.5) * 0.1), y: yy, c: cols[(ti * 3 + i) % cols.length], big: r() < 0.3 });
+        }
+        if (ti < 4) { const yy = yb - h * 0.62, room = halfAt(yb, half, h, yy) * 0.6; canes.push({ x: (ti % 2 ? -1 : 1) * room * (0.5 + r() * 0.4), y: yy }); }
+      });
+      return { orn, canes };
+    })();
+
+    function drawBigTree(x, base, t) {
+      // its light, spilling into the dark and across the snow
+      band(ctx, x, base - 105, 195, 150, "255, 196, 110", 0.08 + 0.015 * Math.sin(t * 1.3));
+      band(ctx, x, base + 8, 220, 24, "255, 205, 130", 0.24);
+      ctx.save();
+      ctx.translate(x, base);
+      ctx.scale(TREE_S, TREE_S);
+      // trunk with a bit of bark, in a little snow mound
+      ctx.fillStyle = C.trunk; ctx.fillRect(-9, -22, 18, 24);
+      ctx.fillStyle = "#4a2f1f"; ctx.fillRect(2, -22, 7, 24); ctx.fillRect(-5, -14, 3, 1.5);
+      ctx.fillStyle = C.snowLight; ctx.beginPath(); ctx.ellipse(0, 1, 20, 4, 0, Math.PI, 0); ctx.fill();
+      // branches: each tier has a ragged needle fringe, a lit side, a shaded side and a shadow cast by the tier above
+      TREE_TIERS.forEach(([yb, half, h], ti) => {
+        const teeth = Math.max(5, Math.round(half / 9));
+        const fringe = (inset) => {
+          ctx.lineTo(-half + inset, yb);
+          for (let i = 1; i <= teeth * 2; i++) {
+            const u = i / (teeth * 2), px = lerp(-half + inset, half - inset, u);
+            ctx.lineTo(px, yb + (i % 2 ? 4 : 0) - Math.sin(u * Math.PI) * 3);
+          }
+        };
+        ctx.fillStyle = "#226a50";
+        ctx.beginPath(); ctx.moveTo(0, yb - h); fringe(0); ctx.closePath(); ctx.fill();
+        // shaded right side
+        ctx.fillStyle = "#18503d";
+        ctx.beginPath(); ctx.moveTo(0, yb - h); ctx.lineTo(half, yb);
+        for (let i = teeth * 2; i >= teeth; i--) { const u = i / (teeth * 2); ctx.lineTo(lerp(-half, half, u), yb + (i % 2 ? 4 : 0) - Math.sin(u * Math.PI) * 3); }
+        ctx.lineTo(half * 0.12, yb - h * 0.45); ctx.closePath(); ctx.fill();
+        // a lighter band of needles on the lit side
+        ctx.fillStyle = "#2c7d5e";
+        ctx.beginPath(); ctx.moveTo(0, yb - h); ctx.lineTo(-half * 0.55, yb - h * 0.42); ctx.lineTo(-half * 0.25, yb - h * 0.5); ctx.closePath(); ctx.fill();
+        // shadow under the tier above
+        if (ti > 0) {
+          const [pyb, ph, phh] = TREE_TIERS[ti - 1];
+          ctx.fillStyle = "rgba(8, 30, 22, 0.45)";
+          ctx.fillRect(-halfAt(pyb, ph, phh, yb + 3) * 0.9, yb + 1, halfAt(pyb, ph, phh, yb + 3) * 1.8, 3);
+        }
+        // snow resting on the tips: a cap on top, flecks along the lit edge
+        ctx.fillStyle = C.snowLight;
+        ctx.beginPath();
+        ctx.moveTo(-half * 0.3, yb - h * 0.7); ctx.lineTo(0, yb - h); ctx.lineTo(half * 0.3, yb - h * 0.7);
+        ctx.quadraticCurveTo(0, yb - h * 0.62, -half * 0.3, yb - h * 0.7); ctx.fill();
+        for (let i = 0; i < teeth - 1; i++) {
+          const u = (i * 2 + 1) / (teeth * 2), px = lerp(-half, half, u);
+          ctx.fillRect(px - 3, yb + 1 - Math.sin(u * Math.PI) * 3, 5, 2);
+        }
+      });
+      // gold bead garland, swagged across each tier
+      TREE_TIERS.forEach(([yb, half, h], ti) => {
+        if (ti === TREE_TIERS.length - 1) return;
+        const y0 = yb - h * 0.55, room = halfAt(yb, half, h, y0) * 0.95;
+        ctx.fillStyle = "rgba(240, 200, 100, 0.85)";
+        for (let u = 0; u <= 1.001; u += 1 / 16) {
+          const px = lerp(-room, room, u), py = y0 + Math.sin(u * Math.PI) * 6 + (ti % 2 ? 1 : -1) * (u - 0.5) * 8;
+          ctx.fillRect(px - 1, py - 1, 2, 2);
+        }
+      });
+      // ornaments (with little caps) and candy canes
+      for (const o of treeDeco.orn) {
+        const rr = o.big ? 4.4 : 3.4;
+        ctx.fillStyle = o.c; ctx.beginPath(); ctx.arc(o.x, o.y, rr, 0, 7); ctx.fill();
+        ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.beginPath(); ctx.arc(o.x, o.y, rr, -0.4, Math.PI * 0.6); ctx.lineTo(o.x, o.y); ctx.fill();
+        ctx.fillStyle = "#c9b27a"; ctx.fillRect(o.x - 1.2, o.y - rr - 1.6, 2.4, 1.8);
+        ctx.fillStyle = "rgba(255,255,255,0.75)"; ctx.fillRect(o.x - rr * 0.55, o.y - rr * 0.6, 1.6, 1.6);
+      }
+      for (const c of treeDeco.canes) {
+        ctx.lineWidth = 2; ctx.lineCap = "butt";
+        ctx.strokeStyle = "#f4f1ea"; ctx.beginPath(); ctx.moveTo(c.x, c.y + 8); ctx.lineTo(c.x, c.y); ctx.arc(c.x + 2.5, c.y, 2.5, Math.PI, 0); ctx.stroke();
+        ctx.fillStyle = "#d23a33"; ctx.fillRect(c.x - 1, c.y + 1.5, 2, 1.4); ctx.fillRect(c.x - 1, c.y + 5, 2, 1.4);
+      }
+      // strings of lights, slowly twinkling (no blinking on and off)
+      let n = 0;
+      TREE_TIERS.forEach(([yb, half, h], ti) => {
+        const up = 9, room = halfAt(yb, half, h, yb - up) * 0.94;
+        const count = Math.max(4, Math.round(room * 2 / 12));
+        const pts = [];
+        for (let i = 0; i <= count; i++) { const u = i / count; pts.push([lerp(-room, room, u), yb - up + Math.sin(u * Math.PI) * 6]); }
+        ctx.strokeStyle = "rgba(10, 30, 22, 0.8)"; ctx.lineWidth = 1;
+        ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.stroke();
+        pts.forEach(([px, py]) => {
+          const col = LIGHT_COLORS[(n++) % LIGHT_COLORS.length];
+          const b = 0.55 + 0.45 * Math.sin(t * 1.7 + n * 1.9 + ti * 0.7);
+          ctx.fillStyle = `rgba(${col}, ${0.10 + 0.14 * b})`; ctx.fillRect(px - 6, py - 4, 12, 12);
+          ctx.fillStyle = `rgba(${col}, ${0.25 + 0.2 * b})`; ctx.fillRect(px - 3.5, py - 1.5, 7, 7);
+          ctx.fillStyle = `rgba(${col}, ${0.65 + 0.35 * b})`; ctx.fillRect(px - 2, py, 4, 4);
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.35 * b})`; ctx.fillRect(px - 1, py + 0.5, 1.5, 1.5);
+        });
+      });
+      // the star on top
+      const sy = -183, pulse = 0.5 + 0.5 * Math.sin(t * 1.4);
+      band(ctx, 0, sy, 36 + pulse * 6, 36 + pulse * 6, "255, 220, 120", 0.28 + 0.1 * pulse);
+      ctx.fillStyle = `rgba(255, 228, 150, ${0.35 + 0.25 * pulse})`;
+      ctx.fillRect(-1, sy - 26 - pulse * 4, 2, 52 + pulse * 8);
+      ctx.fillRect(-22 - pulse * 3, sy - 1, 44 + pulse * 6, 2);
+      const star = (R, r0) => {
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r0 : R; ctx.lineTo(Math.cos(a) * rr, sy + Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fill();
+      };
+      ctx.fillStyle = "#e8a93a"; star(13, 5.5);
+      ctx.fillStyle = "#ffd76a"; star(10, 4.3);
+      ctx.fillStyle = "#fff3c4"; ctx.fillRect(-2, sy - 3, 4, 4);
+      ctx.restore();
+    }
+
+    const CAROLERS = [
+      { dx: -122, coat: "#2f4a7a", trim: "#f4f1ea", hat: "top", hatC: "#1d1b1e", hair: "#3a2a22", h: 1.0, lantern: true },
+      { dx: -74, coat: "#8c2f3c", trim: "#f2c94c", hat: "bonnet", hatC: "#2f6b4a", hair: "#7a4a2a", h: 0.93 },
+      { dx: -27, coat: "#3aa7a0", trim: "#f4f1ea", hat: "beanie", hatC: "#8a63d2", hair: "#c89a5a", h: 0.74 },
+      { dx: 21, coat: "#b07a45", trim: "#d23a33", hat: "beanie", hatC: "#d23a33", hair: "#2a1d18", h: 1.05 },
+      { dx: 70, coat: "#5b3f7a", trim: "#e8b84a", hat: "top", hatC: "#3a2a2a", hair: "#5a3a26", h: 1.02 },
+      { dx: 118, coat: "#2f6b4a", trim: "#f4f1ea", hat: "muffs", hatC: "#e0a634", hair: "#c89a5a", h: 0.86 }
+    ];
+    const notes = [];
+    let noteAt = 0;
+
+    function drawCarolers(t, dt) {
+      const { treeX, gy } = layout;
+      const base = gy + 16, CS = 1.3;
+      const verse = 0.5 + 0.5 * Math.sin(t * 0.55);            // they sing in phrases, with breaths between
+      CAROLERS.forEach((c, i) => {
+        const x = treeX + c.dx;
+        const sway = Math.sin(t * 1.5 + i * 0.35) * 0.05;       // swaying together, a touch out of step
+        const open = verse > 0.18 ? Math.max(0, Math.sin(t * 4.4 + i * 0.6)) * 0.7 + 0.3 : 0;
+        const H2 = 40 * c.h;
+        ctx.save();
+        ctx.translate(x, base);
+        ctx.scale(CS, CS);
+        ctx.fillStyle = "rgba(60, 78, 110, 0.28)";
+        ctx.beginPath(); ctx.ellipse(0, 1, 11, 2.4, 0, 0, 7); ctx.fill();
+        ctx.rotate(sway);
+        // boots and legs
+        ctx.fillStyle = "#2b3550"; ctx.fillRect(-5, -8, 4, 8); ctx.fillRect(1, -8, 4, 8);
+        ctx.fillStyle = "#1d1b1e"; ctx.fillRect(-6, -2, 5, 3); ctx.fillRect(1, -2, 5, 3);
+        // long coat, flared
+        const top = -H2 + 12;
+        ctx.fillStyle = c.coat;
+        ctx.beginPath(); ctx.moveTo(-7, top); ctx.lineTo(7, top); ctx.lineTo(10, -7); ctx.lineTo(-10, -7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(0,0,0,0.18)";
+        ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(7, top); ctx.lineTo(10, -7); ctx.lineTo(0, -7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = c.trim; ctx.fillRect(-10, -9, 20, 2);
+        // scarf
+        ctx.fillStyle = c.trim; ctx.fillRect(-6, top - 1, 12, 3); ctx.fillRect(3, top + 1, 3, 7);
+        // head
+        const hy = top - 7;
+        ctx.fillStyle = c.hair; ctx.beginPath(); ctx.arc(0, hy - 0.5, 6.2, 0, 7); ctx.fill();
+        ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, hy + 0.5, 5.4, 0, 7); ctx.fill();
+        ctx.fillStyle = "#1a1010";
+        ctx.fillRect(-2.6, hy - 1, 1.4, 1.4); ctx.fillRect(1.2, hy - 1, 1.4, 1.4);
+        ctx.fillStyle = "rgba(230, 120, 120, 0.6)"; ctx.fillRect(-4.2, hy + 1, 1.6, 1.2); ctx.fillRect(2.6, hy + 1, 1.6, 1.2);
+        // singing mouth
+        const mh = follow("mouth" + i, open, 18);
+        ctx.fillStyle = "#5a1f22";
+        ctx.beginPath(); ctx.ellipse(0, hy + 3, 1.3 + mh * 0.3, 0.5 + mh * 1.5, 0, 0, 7); ctx.fill();
+        // hats
+        ctx.fillStyle = c.hatC;
+        if (c.hat === "top") {
+          ctx.fillRect(-7.5, hy - 5.5, 15, 2.2); ctx.fillRect(-4.5, hy - 15, 9, 10);
+          ctx.fillStyle = "#a8302c"; ctx.fillRect(-4.5, hy - 7.5, 9, 1.6);
+        } else if (c.hat === "bonnet") {
+          ctx.beginPath(); ctx.arc(0, hy - 2.2, 7, Math.PI, 0); ctx.fill(); ctx.fillRect(-7, hy - 2.4, 2.2, 6); ctx.fillRect(4.8, hy - 2.4, 2.2, 6);
+          ctx.fillStyle = c.trim; ctx.fillRect(-1, hy + 3.6, 2, 3);
+        } else if (c.hat === "beanie") {
+          ctx.beginPath(); ctx.arc(0, hy - 1.5, 5.8, Math.PI, 0); ctx.fill();
+          ctx.fillStyle = "#f4f1ea"; ctx.fillRect(-6, hy - 2.5, 12, 2.4);
+          ctx.beginPath(); ctx.arc(0, hy - 8.5, 2.2, 0, 7); ctx.fill();
+        } else {
+          ctx.strokeStyle = "#6a4a2a"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(0, hy, 6.2, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+          ctx.fillStyle = c.hatC; ctx.fillRect(-7.5, hy - 1, 3.2, 4); ctx.fillRect(4.3, hy - 1, 3.2, 4);
+        }
+        // open sheet music held up in both mittens (the lantern carrier holds it in one)
+        const sy2 = top + 6;
+        ctx.save(); ctx.translate(0, sy2); ctx.rotate(-0.06);
+        ctx.fillStyle = "#3a2a22"; ctx.fillRect(-8, -1, 16, 7);                       // the folder's dark back
+        ctx.fillStyle = "#f6f1e2";
+        ctx.beginPath(); ctx.moveTo(-7.5, -5); ctx.lineTo(-0.4, -4); ctx.lineTo(-0.4, 5); ctx.lineTo(-7.5, 4.5); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(7.5, -5); ctx.lineTo(0.4, -4); ctx.lineTo(0.4, 5); ctx.lineTo(7.5, 4.5); ctx.fill();
+        ctx.fillStyle = "rgba(60, 60, 80, 0.55)";                                      // staff lines
+        for (let k = 0; k < 3; k++) { ctx.fillRect(-6.5, -2.6 + k * 2.4, 5.4, 0.5); ctx.fillRect(1.1, -2.6 + k * 2.4, 5.4, 0.5); }
+        ctx.fillStyle = "#1d1b1e";                                                     // a few notes
+        for (const [nx, ny] of [[-5.5, -2.3], [-3.2, -0.6], [2.2, -1.8], [4.6, 0.4]]) ctx.fillRect(nx, ny, 1.2, 1.2);
+        ctx.restore();
+        ctx.fillStyle = c.coat;
+        ctx.fillRect(-9, top + 1, 3, 7); ctx.fillRect(6, top + 1, 3, 7);
+        if (c.lantern) ctx.fillRect(-12, top + 2, 4, 5);
+        ctx.fillStyle = c.trim === "#f4f1ea" ? "#d23a33" : c.trim;                   // mittens
+        ctx.fillRect(-9.5, sy2 - 1, 3, 3); ctx.fillRect(6.5, sy2 - 1, 3, 3);
+        ctx.restore();
+        if (c.lantern) {
+          // a lantern on a short pole, held out to the side
+          const lx = x - 15 * CS + Math.sin(t * 1.5) * 1.5, ly = base + (top + 14) * CS;
+          band(ctx, lx, ly, 30, 30, "255, 200, 110", 0.22 + 0.04 * Math.sin(t * 7.3) * Math.sin(t * 3.1));
+          ctx.fillStyle = "#2b2f3a"; ctx.fillRect(lx - 1, ly - 15, 2, 9); ctx.fillRect(lx - 5, ly - 7, 10, 2); ctx.fillRect(lx - 5, ly + 6, 10, 2);
+          ctx.fillStyle = C.glow; ctx.fillRect(lx - 4, ly - 5, 8, 11);
+          ctx.fillStyle = "#fff3c4"; ctx.fillRect(lx - 1.5, ly - 1, 3, 4);
+        }
+        // music notes drift up while they sing
+        if (open > 0 && t > noteAt && Math.random() < 0.3) {
+          noteAt = t + 0.6 + Math.random() * 0.6;
+          notes.push({ x: x + 6, y: base + (hy + 2) * CS, age: 0, life: 3.8, kind: Math.random() < 0.5 ? 1 : 2, drift: Math.sign(c.dx) * (14 + Math.random() * 12) });
+        }
+      });
+      for (let i = notes.length - 1; i >= 0; i--) {
+        const n = notes[i];
+        n.age += dt;
+        if (n.age > n.life) { notes.splice(i, 1); continue; }
+        const q = n.age / n.life;
+        const nx = n.x + n.drift * q * 6 + Math.sin(n.age * 2.2) * 6, ny = n.y - 14 - q * 90;
+        const a = Math.min(1, q * 4) * Math.min(1, (1 - q) * 2.5);
+        ctx.save(); ctx.translate(nx, ny); ctx.scale(1.5, 1.5);
+        ctx.fillStyle = `rgba(255, 244, 208, ${0.95 * a})`;
+        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(0, 0, 2.6, 1.9, -0.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(2.2, 0); ctx.lineTo(2.2, -10);
+        if (n.kind === 2) { ctx.lineTo(11, -12); ctx.lineTo(11, -2); ctx.stroke(); ctx.beginPath(); ctx.ellipse(9, -2, 2.6, 1.9, -0.4, 0, 7); ctx.fill(); }
+        else { ctx.quadraticCurveTo(7, -7, 6, -3); ctx.stroke(); }
+        ctx.restore();
+      }
+    }
+
+    function drawShootingStar(p) {
+      if (p <= 0 || p >= 1) return;
+      const x0 = W * 0.62, y0 = 30, x1 = W * 0.38, y1 = 110;
+      const hx = lerp(x0, x1, p), hy = lerp(y0, y1, p);
+      const tail = 0.18;
+      const tx = lerp(x0, x1, Math.max(0, p - tail)), ty = lerp(y0, y1, Math.max(0, p - tail));
+      const a = Math.sin(p * Math.PI);
+      const g = ctx.createLinearGradient(tx, ty, hx, hy);
+      g.addColorStop(0, "rgba(255, 255, 255, 0)");
+      g.addColorStop(1, `rgba(255, 245, 220, ${a})`);
+      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+    }
+
+    function shadow(x, w, height) {
+      // soft shadow on the snow that shrinks as things leave the ground
+      const a = clamp(1 - height / 120, 0, 1);
+      if (a <= 0) return;
+      ctx.fillStyle = `rgba(60, 78, 110, ${0.28 * a})`;
+      ctx.beginPath(); ctx.ellipse(x, layout.gy + 3, w * (0.6 + 0.4 * a), 4 * a + 1, 0, 0, 7); ctx.fill();
+    }
+
+    // ---------- characters ----------
+    function drawReindeer(x, y, o) {
+      // o: { gallop: phase or null, graze: 0..1, nose: bool, hop: px, tilt }
+      ctx.save();
+      ctx.translate(x, y - (o.hop || 0));
+      if (o.tilt) ctx.rotate(o.tilt);
+      ctx.scale(S, S);
+      const amp = o.amp == null ? 1 : o.amp;
+      const legSwing = Math.sin(o.gallop || 0) * amp;
+      const leg = (lx, phase, dark) => {
+        const a = Math.sin((o.gallop || 0) + phase) * 0.5 * amp;
+        ctx.save();
+        ctx.translate(lx, -24);
+        ctx.rotate(a);
+        ctx.fillStyle = dark ? C.deerDark : C.deer;
+        ctx.fillRect(-2.5, 0, 5, 22);
+        ctx.fillStyle = "#2a1a12";
+        ctx.fillRect(-3, 20, 6, 4);
+        ctx.restore();
+      };
+      leg(-14, Math.PI, true); leg(12, 0, true);
+      // body
+      ctx.fillStyle = C.deer;
+      ctx.beginPath(); ctx.ellipse(0, -30, 22, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.belly;
+      ctx.beginPath(); ctx.ellipse(2, -24, 15, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      // tail
+      ctx.fillStyle = C.fur;
+      ctx.beginPath(); ctx.ellipse(-22, -36, 4, 3, -0.6, 0, Math.PI * 2); ctx.fill();
+      leg(-10, 0, false); leg(16, Math.PI, false);
+      // neck + head (graze tilts it down)
+      const g = o.graze || 0;
+      ctx.save();
+      ctx.translate(16, -36);
+      ctx.rotate(lerp(-0.25, 1.75, g) + legSwing * 0.05);
+      ctx.fillStyle = C.deer;
+      ctx.fillRect(-4, -18, 9, 20);
+      // head
+      ctx.translate(2, -18);
+      ctx.rotate(lerp(0.35, -0.2, g) + (g > 0.9 ? Math.sin(o.time * 14) * 0.08 : 0));
+      ctx.beginPath(); ctx.ellipse(6, 0, 9, 5.5, 0.15, 0, Math.PI * 2); ctx.fill();
+      // ear
+      ctx.fillStyle = C.deerDark;
+      ctx.beginPath(); ctx.ellipse(-2, -5, 4, 2, -0.8, 0, Math.PI * 2); ctx.fill();
+      // antlers
+      ctx.strokeStyle = C.antler; ctx.lineWidth = 2; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -4); ctx.lineTo(-4, -16); ctx.moveTo(-2, -10); ctx.lineTo(-9, -13);
+      ctx.moveTo(-3, -14); ctx.lineTo(0, -19);
+      ctx.moveTo(3, -4); ctx.lineTo(4, -15); ctx.moveTo(3.6, -10); ctx.lineTo(9, -14);
+      ctx.stroke();
+      // eye
+      ctx.fillStyle = "#1a1010";
+      ctx.beginPath(); ctx.arc(7, -1.5, 1.2, 0, 7); ctx.fill();
+      // nose
+      if (o.nose) {
+        const pulse = 0.7 + 0.3 * Math.sin(o.time * 4);
+        band(ctx, 15, 1, 10, 10, "255, 60, 50", 0.6 * pulse);
+        ctx.fillStyle = "#ff3b30";
+      } else {
+        ctx.fillStyle = "#2a1a12";
+      }
+      ctx.beginPath(); ctx.arc(14.5, 1, 2.6, 0, 7); ctx.fill();
+      ctx.restore();
+      // harness
+      ctx.fillStyle = C.sleigh;
+      ctx.fillRect(-6, -41, 6, 22);
+      ctx.fillStyle = C.gold;
+      ctx.beginPath(); ctx.arc(-3, -21, 2.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+
+    // Santa's upper body, drawn with his hips at (0, -14).
+    function drawSantaTop(o) {
+      // sack on his back
+      if (o.sack > 0.02) {
+        const r = 8 + 9 * o.sack;
+        ctx.fillStyle = C.sack;
+        ctx.beginPath(); ctx.ellipse(-10, -30, r * 0.8, r, -0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = C.gold;
+        ctx.fillRect(-8, -30 - r, 4, 4);
+      }
+      // body
+      ctx.fillStyle = C.suit;
+      ctx.beginPath(); ctx.ellipse(0, -24, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.fur;
+      ctx.fillRect(-1.5, -36, 3, 24);
+      ctx.fillRect(-11, -15, 22, 4);
+      ctx.fillStyle = C.belt;
+      ctx.fillRect(-11, -24, 22, 4);
+      ctx.fillStyle = C.gold;
+      ctx.fillRect(-3, -25, 6, 6);
+      // head and hat, one piece with the body so they always move together
+      ctx.fillStyle = C.skin;
+      ctx.beginPath(); ctx.arc(0, -42, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.fur;
+      ctx.beginPath(); ctx.ellipse(2, -37.5, 7, 6, 0, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = "#1a1010";
+      ctx.beginPath(); ctx.arc(3.5, -44, 1, 0, 7); ctx.fill();
+      ctx.fillStyle = C.suit;
+      ctx.beginPath(); ctx.moveTo(-7, -47); ctx.quadraticCurveTo(0, -61, 10, -55); ctx.lineTo(6, -47); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = C.fur;
+      ctx.fillRect(-8, -49, 16, 4);
+      ctx.beginPath(); ctx.arc(11, -55, 3, 0, 7); ctx.fill();
+      // front arm (shoulder at 6, -32)
+      ctx.save();
+      ctx.translate(6, -32);
+      ctx.rotate(o.arm);
+      ctx.fillStyle = C.suit;
+      ctx.fillRect(-2.5, 0, 5, 13);
+      ctx.fillStyle = C.fur;
+      ctx.beginPath(); ctx.arc(0, 15, 3, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+
+    // Santa standing or walking with his feet on the ground at (x, y).
+    // o: walk (stride phase), crouch 0..1, tuck 0..1 (mid-jump), arm angle, face, sack
+    function drawSantaFull(x, y, o) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale((o.face == null ? 1 : o.face) * S, S);
+      const stride = o.stride || 0;
+      const step = Math.sin(o.walk || 0) * stride;
+      const rise = Math.abs(Math.cos(o.walk || 0)) * 1.5 * stride;
+      const crouch = o.crouch || 0, tuck = o.tuck || 0;
+      const hipY = -14 + crouch * 5 - rise + tuck * 3;
+      const footY = -tuck * 7;
+      // legs: hip to boot; feet stay planted, the body moves over them
+      ctx.strokeStyle = C.suit; ctx.lineWidth = 6; ctx.lineCap = "butt";
+      for (const k of [-1, 1]) {
+        const fx = k * 3 + step * 4 * k + crouch * k * 3 + tuck * 3;
+        ctx.beginPath(); ctx.moveTo(k * 3, hipY); ctx.lineTo(fx, footY - 4); ctx.stroke();
+        ctx.fillStyle = C.boot;
+        ctx.fillRect(fx - 3.5, footY - 5, 9, 5);
+      }
+      ctx.translate(0, hipY + 14);
+      drawSantaTop(o);
+      ctx.restore();
+    }
+
+    // Santa sitting in the sleigh (sleigh coordinates, already scaled).
+    function drawSantaSeated(o) {
+      ctx.save();
+      ctx.translate(26, -20);           // hips on the seat
+      ctx.rotate(o.lean || 0);           // leans back on takeoff, forward on landing
+      ctx.translate(0, 14);
+      drawSantaTop(o);
+      ctx.restore();
+    }
+
+    function drawSleigh(x, y, o) {
+      // x,y = rear bottom of runners. o: { seated: bool, sack: 0..1, wave }
+      ctx.save();
+      ctx.translate(x, y);
+      if (o.tilt) ctx.rotate(o.tilt);
+      ctx.scale(S, S);
+      // seated santa behind the front panel
+      if (o.seated) {
+        // hands forward on the reins, or waving
+        const w = o.waveAmt || 0;
+        const arm = lerp(-1.1, -2.4, w) + Math.sin(o.time * 12) * 0.35 * w + Math.sin(o.time * 3) * 0.05;
+        drawSantaSeated({ arm, sack: 0, lean: o.lean || 0 });
+        void o.wave;
+      }
+      if (o.sack > 0.02) {
+        const r = 10 + 8 * o.sack;
+        ctx.fillStyle = C.sack;
+        ctx.beginPath(); ctx.ellipse(12, -30, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // body
+      ctx.fillStyle = C.sleigh;
+      ctx.beginPath();
+      ctx.moveTo(0, -36);
+      ctx.quadraticCurveTo(-6, -36, -4, -22);
+      ctx.lineTo(4, -10);
+      ctx.lineTo(62, -10);
+      ctx.quadraticCurveTo(76, -12, 78, -28);
+      ctx.quadraticCurveTo(80, -38, 88, -36);
+      ctx.lineTo(84, -30);
+      ctx.quadraticCurveTo(70, -22, 52, -22);
+      ctx.lineTo(18, -22);
+      ctx.lineTo(14, -36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = C.sleighDark;
+      ctx.fillRect(6, -16, 58, 3);
+      // gold trim
+      ctx.strokeStyle = C.gold; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-2, -34); ctx.quadraticCurveTo(-6, -24, 4, -12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(84, -32); ctx.quadraticCurveTo(76, -20, 62, -12); ctx.stroke();
+      // runners
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-6, 0); ctx.lineTo(82, 0); ctx.quadraticCurveTo(96, 0, 96, -10); ctx.quadraticCurveTo(96, -16, 90, -15);
+      ctx.moveTo(14, -10); ctx.lineTo(12, 0); ctx.moveTo(60, -10); ctx.lineTo(62, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPresent(x, y, size, color, ribbon, scale) {
+      if (scale <= 0) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = color;
+      ctx.fillRect(-size / 2, -size, size, size);
+      ctx.fillStyle = ribbon;
+      ctx.fillRect(-2, -size, 4, size);
+      ctx.fillRect(-size / 2, -size * 0.55, size, 3);
+      ctx.beginPath(); ctx.ellipse(-4, -size - 2, 4, 2.5, -0.5, 0, 7); ctx.ellipse(4, -size - 2, 4, 2.5, 0.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+
+    // ---------- particles ----------
+    function emit(p) { particles.push(p); }
+    function stepParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g || 0) * dt;
+      }
+    }
+    function drawParticles() {
+      for (const p of particles) {
+        const a = clamp(p.life / p.max, 0, 1);
+        if (p.kind === "spark") {
+          ctx.fillStyle = `rgba(255, 220, 120, ${a})`;
+          const z = 2 + 2 * a; ctx.fillRect(p.x - z / 2, p.y - z / 2, z, z);
+        } else if (p.kind === "smoke") {
+          ctx.fillStyle = `rgba(200, 208, 222, ${0.1 * a})`;
+          const z = (p.r + (1 - a) * 12) * 1.6; ctx.fillRect(Math.round(p.x - z / 2), Math.round(p.y - z / 2), z, z);
+        } else {
+          ctx.fillStyle = `rgba(235, 242, 250, ${a})`;
+          ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        }
+      }
+    }
+
+    // ---------- story ----------
+    function sleighPose(t) {
+      if (t < 0) return null;
+      const { gy, landX } = layout;
+      if (t < 7) {                     // fly in
+        const p = easeOut(t / 7);
+        const x = lerp(-420, landX, p);
+        // stays up high until the whole team has passed over the big tree, then glides down
+        const clear = layout.treeX + 125;
+        const h = 1 - easeInOut(clamp((x - clear) / (landX - clear), 0, 1));
+        const y = gy - 250 * h + Math.sin(t * 5) * 4 * h;
+        return { x, y, flying: y < gy - 2, moving: true, tilt: 0.22 * Math.sin(h * Math.PI) };
+      }
+      if (t < 19.5) return { x: landX, y: gy, flying: false, moving: false, tilt: 0 };
+      if (t < 27) {                    // take off
+        const p = (t - 19.5) / 7.5;
+        const x = lerp(landX, W + 420, Math.pow(p, 1.7));
+        const lift = easeInOut(seg(t, 20.2, 24.5));
+        const y = gy - lift * 230 + Math.sin(t * 4) * 4 * lift * lift;
+        return { x, y, flying: lift > 0.01, moving: true, tilt: -0.28 * Math.sin(lift * Math.PI) };
+      }
+      return null;
+    }
+
+    // now: seconds since the page opened. st: seconds since Santa was called, or null.
+    function draw(now, st, dt) {
+      curDt = dt;
+      const t = st == null ? -999 : st;
+      const { gy, cabin, landX, trees } = layout;
+      ctx.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      drawHills();
+      for (const tr of trees) drawPine(tr.x, gy + 4, tr.s);
+      drawBigTree(layout.treeX, gy + 2, now);
+      const doorOpen = easeInOut(seg(t, 12.9, 13.4)) - easeInOut(seg(t, 15.2, 15.7));
+      const kidWave = seg(t, 15.6, 16.1) - seg(t, 24, 24.6);
+      drawCabin(now, seg(t, 12.5, 13.5) - seg(t, 16, 18), doorOpen, kidWave);
+      // a shooting star now and then, at random
+      if (now > starAt) { starP = 0; starAt = now + 30 + rng() * 60; }
+      if (starP >= 0) { starP += dt / 1.1; drawShootingStar(starP); if (starP >= 1) starP = -1; }
+      drawLamp(layout.lampX, gy + 2, now);
+      drawAngels();
+      drawSnowmanStack(layout.snowmanX, gy + 2, now);
+      for (const k of [...kids].sort((a, b) => a.y - b.y)) drawKid(k);
+      drawBalls();
+      drawCarolers(now, dt);
+
+      // chimney smoke
+      if (Math.random() < dt * 5) emit({ kind: "smoke", x: cabin.x + cabin.w - 31, y: gy - cabin.h - 60, vx: 5 + Math.random() * 8, vy: -16, r: 3 + Math.random() * 3, life: 4.5, max: 4.5 });
+
+      // presents by the door
+      const doorX = cabin.x + cabin.w / 2;
+      const fadeOut = 1 - seg(t, 33, 35.5);
+      const pop = (at) => Math.min(easeOut(seg(t, at, at + 0.35)) * (1 + 0.25 * Math.sin(seg(t, at, at + 0.35) * Math.PI)), 1.2) * fadeOut;
+      drawPresent(doorX - 58, gy + 2, 18, "#2f8f5b", "#f2c94c", pop(13.5));
+      drawPresent(doorX - 78, gy + 3, 14, "#3d6fd1", "#f4f1ea", pop(14.1));
+      drawPresent(doorX - 66, gy - 16, 11, "#e0a634", "#d23a33", pop(14.7));
+
+      // footprints Santa leaves in the snow (they fill back in before the next visit)
+      {
+        const sideX = landX + 110 * S, endX = doorX - 40;
+        const reach = t < 9.5 ? 0 : t < 12.5 ? easeInOut(seg(t, 9.5, 12.5)) : 1;
+        const fade = 1 - seg(t, 31, 34);
+        if (reach > 0 && fade > 0) {
+          ctx.fillStyle = `rgba(120, 138, 168, ${0.35 * fade})`;
+          for (let fx = sideX, i = 0; fx < lerp(sideX, endX, reach); fx += 11, i++) {
+            ctx.beginPath(); ctx.ellipse(fx, gy + 9 + (i % 2) * 3, 3.2, 1.3, 0, 0, 7); ctx.fill();
+          }
+        }
+      }
+
+      const santaBehind = (t >= 8.65 && t < 8.82) || (t > 17.78 && t < 17.95);   // still partly inside the sleigh
+      // Santa on foot: hop out, walk to the door, knock, set down presents, walk back, hop in.
+      // Each moment sets targets; follow() eases arms, turning, crouching and stride between them.
+      const drawSantaOnFoot = () => {
+      if (t >= 8.65 && t < 17.95) {
+        const seat = { x: landX + 26 * S, y: gy - 6 * S };   // where his feet are when he's seated
+        const sideX = landX + 110 * S, front = gy + 8, doorStop = doorX - 44;
+        let x = sideX, y = front, tuck = 0;
+        let arm = 0.3, wave = 0, crouch = 0, walking = 0, face = 1;
+        const jump = (p, x0, y0, x1, y1) => {
+          const e = easeInOut(p);
+          x = lerp(x0, x1, e);
+          y = lerp(y0, y1, e) - Math.sin(p * Math.PI) * 30;
+          tuck = Math.sin(p * Math.PI);
+          arm = -2.2;
+        };
+        if (t < 9.15) { jump(seg(t, 8.65, 9.15), seat.x, seat.y, sideX, front); }
+        else if (t < 9.45) { crouch = 0.7 * Math.sin(seg(t, 9.15, 9.45) * Math.PI); }   // soft landing
+        else if (t < 12.4) {
+          x = lerp(sideX, doorStop, easeInOut(seg(t, 9.45, 12.4)));
+          walking = 1; arm = 0.3;
+        }
+        else if (t < 15.05) {
+          x = doorStop;
+          if (t < 12.75) arm = 0.3;
+          else if (t < 13.3) arm = -1.4 + Math.max(0, Math.sin((t - 12.75) * 22)) * 0.35;   // knock knock
+          else { const k = Math.max(0, Math.sin(((t - 13.3) / 0.6) * Math.PI)); crouch = k; arm = 0.3 + k * 0.9; }   // set down a present
+        }
+        else if (t < 17.3) {
+          face = -1;
+          x = lerp(doorStop, sideX, easeInOut(seg(t, 15.3, 17.3)));
+          walking = t > 15.3 ? 1 : 0;
+          if (t > 15.7 && t < 16.6) { arm = -2.3; wave = 1; }   // wave back at the kid in the window
+        }
+        else if (t < 17.55) { face = -1; crouch = 0.6 * Math.sin(seg(t, 17.3, 17.55) * Math.PI); }   // wind up
+        else { const p = seg(t, 17.55, 17.95); jump(p, sideX, front, seat.x, seat.y); face = p < 0.3 ? -1 : 1; arm = lerp(-2.2, -1.1, p); }   // turns to face forward as he drops into his seat
+
+        const o = {
+          walk: t * 9,
+          stride: follow("stride", walking, 8),
+          face: follow("face", face, 14),
+          crouch: follow("crouch", crouch, 16),
+          tuck,
+          sack: sackLeft
+        };
+        const waveAmt = follow("wave", wave, 10);
+        o.arm = follow("arm", arm - Math.sin(o.walk) * 0.45 * o.stride * (1 - waveAmt), 14) + Math.sin(t * 13) * 0.35 * waveAmt;
+        shadow(x, 12 * S, front - y);
+        drawSantaFull(x, y, o);
+      } else {
+        // keep the smoothed values ready for his next hop out
+        follow("face", 1, 9); follow("stride", 0, 8); follow("crouch", 0, 16); follow("arm", -1.1, 14); follow("wave", 0, 10);
+      }
+    };
+
+      const sp = sleighPose(t);
+      const sackLeft = 1 - seg(t, 13.3, 14.8);
+      if (sp) {
+        const gallop = t * 14;
+        const gAmp = follow("gallop", sp.moving ? 1 : 0, 5);
+        const above = layout.gy - sp.y;
+        shadow(sp.x + 45 * S, 55 * S, above);
+        shadow(sp.x + 150 * S, 26 * S, above);
+        shadow(sp.x + 232 * S, 26 * S, above);
+        // idle reindeer life
+        const idle = !sp.moving;
+        const graze2 = follow("graze", idle ? clamp(Math.sin((t - 8.2) * 0.75) * 2 + 0.6, 0, 1) : 0, 6);
+        const hop1 = idle ? Math.max(0, Math.sin(clamp((t - 11) * Math.PI / 0.6, 0, Math.PI))) * 10 + Math.max(0, Math.sin(clamp((t - 16) * Math.PI / 0.6, 0, Math.PI))) * 10 : 0;
+        const dx1 = sp.x + 150 * S, dx2 = sp.x + 232 * S;
+        if (idle && (Math.abs(t - 11.6) < 0.05 || Math.abs(t - 16.6) < 0.05)) for (let k = 0; k < 8; k++) emit({ kind: "snow", x: dx1 + (Math.random() - 0.5) * 40, y: gy - 2, vx: (Math.random() - 0.5) * 80, vy: -40 - Math.random() * 50, g: 200, life: 0.7, max: 0.7 });
+        if (graze2 > 0.95 && Math.random() < dt * 6) emit({ kind: "snow", x: dx2 + 40 * S, y: gy - 2, vx: (Math.random() - 0.5) * 30, vy: -30 - Math.random() * 20, g: 150, life: 0.5, max: 0.5 });
+        // The team hangs off the sleigh: positions follow the sleigh's tilt, and the reins
+        // run from the sleigh to each harness, so nobody comes unhitched in a climb or dive.
+        const cs = Math.cos(sp.tilt), sn = Math.sin(sp.tilt);
+        const along = (off) => ({ x: sp.x + off * cs, y: sp.y + off * sn });
+        const local = (o, lx, ly, hop) => ({ x: o.x + lx * cs - ly * sn, y: o.y - hop + lx * sn + ly * cs });
+        const air = clamp(above / 40, 0, 1);                       // flying bob fades in, no snap
+        const d1 = along(150 * S), d2 = along(232 * S);
+        const hopA = hop1 + Math.sin(t * 7 + 1) * 3 * air, hopB = Math.sin(t * 7) * 3 * air;
+        const front = local(sp, 86 * S, -30 * S, 0);                // sleigh's hitch point
+        const h1 = local(d1, -3 * S, -36 * S, hopA), h1b = local(d1, 16 * S, -34 * S, hopA);
+        const h2 = local(d2, -3 * S, -36 * S, hopB);
+        ctx.strokeStyle = "rgba(232, 184, 74, 0.85)"; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(front.x, front.y);
+        ctx.quadraticCurveTo((front.x + h1.x) / 2, Math.max(front.y, h1.y) + 6, h1.x, h1.y);
+        ctx.moveTo(h1b.x, h1b.y);
+        ctx.quadraticCurveTo((h1b.x + h2.x) / 2, Math.max(h1b.y, h2.y) + 5, h2.x, h2.y);
+        ctx.stroke();
+        drawReindeer(d1.x, d1.y, { gallop: gallop + 1.3, amp: gAmp, time: t, hop: hopA, tilt: sp.tilt });
+        drawReindeer(d2.x, d2.y, { gallop, amp: gAmp, nose: true, graze: graze2, time: t, hop: hopB, tilt: sp.tilt });
+        const seated = t < 8.65 || t >= 17.95;
+        const waving = 0;
+        const waveAmt = follow("seatWave", t > 18.3 && t < 20.2 ? 1 : 0, 7);
+        const lean = -0.18 * Math.sin(Math.PI * seg(t, 19.6, 21.4)) + 0.12 * Math.sin(Math.PI * seg(t, 6.2, 7.4));
+        if (santaBehind) drawSantaOnFoot();
+        drawSleigh(sp.x, sp.y, { seated, sack: seated ? sackLeft : 0, time: t, wave: waving, waveAmt, tilt: sp.tilt, lean });
+        if (sp.flying && Math.random() < dt * 40) {
+          emit({ kind: "spark", x: sp.x + Math.random() * 20, y: sp.y - Math.random() * 10, vx: -20 - Math.random() * 20, vy: 10 + Math.random() * 20, life: 1.4, max: 1.4 });
+        }
+        if (!sp.flying && sp.moving && Math.random() < dt * 30) {
+          emit({ kind: "snow", x: sp.x, y: sp.y - 2, vx: -30 - Math.random() * 40, vy: -40 - Math.random() * 40, g: 160, life: 0.8, max: 0.8 });
+        }
+        if (t > 6.6 && t < 7.4 && Math.random() < dt * 60) {
+          emit({ kind: "snow", x: sp.x + 90, y: gy - 2, vx: 20 + Math.random() * 60, vy: -50 - Math.random() * 60, g: 200, life: 0.9, max: 0.9 });
+        }
+      }
+
+      if (!santaBehind) drawSantaOnFoot();
+
+      stepParticles(dt);
+      drawParticles();
+    }
+
+    // ---------- kids (never loops: they pick what to do at random) ----------
+    const KS = 0.95;                                   // kid size, relative to the scene
+    const KID_LOOKS = [
+      { coat: "#e8833a", hat: "#d23a33", scarf: "#f2c94c" },
+      { coat: "#3aa7a0", hat: "#f2c94c", scarf: "#d23a33" },
+      { coat: "#8a63d2", hat: "#3d6fd1", scarf: "#f4f1ea" }
+    ];
+    let rng = Math.random;
+    const kids = [];
+    const balls = [];      // snowballs in the air
+    const angels = [];     // snow angel prints
+    const snowman = { b: 0, m: 0, h: 0, acc: 0, rolling: null };
+    let starAt = 25, starP = -1;
+
+    function setupKids(seed) {
+      rng = seed != null ? rand((seed * 48271) % 2147483646 + 1) : Math.random;
+      if (seed != null) for (let i = 0; i < 4; i++) rng();
+      kids.length = 0; balls.length = 0; angels.length = 0;
+      const sx = layout.snowmanX;
+      const built = rng() < 0.5;
+      Object.assign(snowman, built ? { b: 19, m: 14, h: 10, acc: 1 } : { b: 0, m: 0, h: 0, acc: 0 }, { rolling: null });
+      for (let i = 0; i < 3; i++) {
+        kids.push({
+          id: i, look: KID_LOOKS[i],
+          x: sx + (i - 1) * 160 + (rng() - 0.5) * 60, y: layout.gy + 4 + i * 3,
+          face: rng() < 0.5 ? 1 : -1, act: null, queue: [],
+          pose: { stride: 0, crouch: 0, arm: 0.2, arm2: -0.2, lean: 0, lie: 0, sit: 0, hop: 0 },
+          phase: rng() * 10, waved: -1
+        });
+      }
+      if (!built) {
+        const [a, b] = kids;
+        a.queue = [
+          { type: "walk", to: sx - 300 },
+          { type: "push", part: "b", from: sx - 300, to: sx - 26, r0: 4, r1: 19, dur: 9 },
+          { type: "walk", to: sx - 220 },
+          { type: "push", part: "h", from: sx - 220, to: sx - 40, r0: 3, r1: 10, dur: 5 },
+          { type: "wait", until: () => snowman.m > 0 },
+          { type: "lift", part: "h", dur: 1 }
+        ];
+        b.queue = [
+          { type: "walk", to: sx + 260 },
+          { type: "wait", until: () => snowman.b > 0 },
+          { type: "push", part: "m", from: sx + 260, to: sx + 45, r0: 4, r1: 14, dur: 7 },
+          { type: "lift", part: "m", dur: 1 },
+          { type: "wait", until: () => snowman.h > 0 },
+          { type: "walk", to: sx + 26 },
+          { type: "decorate", dur: 1.4 }
+        ];
+      }
+    }
+
+    const busy = (k) => k.act && ["push", "lift", "decorate", "angel", "hit", "wait"].includes(k.act.type) || k.queue.length > 0;
+    const area = () => [W * 0.17, layout.treeX - 210];   // kids keep to the left of the tree and carolers
+
+    function pickAct(k) {
+      const [lo, hi] = area();
+      const others = kids.filter((o) => o !== k && !busy(o) && Math.abs(o.x - k.x) > 90 && Math.abs(o.x - k.x) < 520);
+      const r = rng();
+      if (r < 0.38 && others.length) return { type: "throw", target: others[Math.floor(rng() * others.length)] };
+      if (r < 0.62) return { type: "walk", to: clamp(k.x + (rng() - 0.5) * 500, lo, hi) };
+      if (r < 0.72 && Math.abs(k.x - layout.snowmanX) > 70 && angels.length < 4) return { type: "angel", dur: 4.2 };
+      if (r < 0.86) return { type: "jump", dur: 1.4 };
+      return { type: "idle", dur: 0.8 + rng() * 2.2 };
+    }
+
+    function throwBall(k, target) {
+      const hx = k.x + k.face * 8 * KS, hy = k.y - 30 * KS;
+      const willHit = rng() < 0.6;
+      const tx = target.x + (willHit ? 0 : (rng() - 0.5) * 120), ty = willHit ? target.y - 18 * KS : layout.gy + 6;
+      balls.push({ x0: hx, y0: hy, x1: tx, y1: ty, e: 0, dur: 0.55 + Math.abs(tx - hx) / 900, target, hit: willHit });
+    }
+
+    function poof(x, y, n) {
+      for (let i = 0; i < n; i++) emit({ kind: "snow", x, y, vx: (rng() - 0.5) * 90, vy: -30 - rng() * 60, g: 220, life: 0.6, max: 0.6 });
+    }
+
+    function updateKids(dt, santaPhase) {
+      // snowballs
+      for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        b.e += dt;
+        if (b.e >= b.dur) {
+          const tk = b.target;
+          if (b.hit && tk.act && ["idle", "walk", "jump", "throw", "wave"].includes(tk.act.type)) {
+            tk.queue = []; tk.act = { type: "hit", dur: 1.5, e: 0 };
+            tk.face = b.x1 > b.x0 ? -1 : 1;
+          }
+          poof(b.x1, b.y1, 8);
+          balls.splice(i, 1);
+        }
+      }
+      for (const a of angels) a.age += dt;
+      for (let i = angels.length - 1; i >= 0; i--) if (angels[i].age > 120) angels.splice(i, 1);
+
+      for (const k of kids) {
+        // everyone stops to wave when the sleigh flies over
+        if (santaPhase >= 0 && k.waved !== santaPhase && (!k.act || ["idle", "walk", "jump"].includes(k.act.type)) && k.queue.length === 0) {
+          k.waved = santaPhase; k.act = { type: "wave", dur: 4.8, e: 0 };
+        }
+        if (!k.act) {
+          k.act = k.queue.length ? k.queue.shift() : pickAct(k);
+          k.act.e = 0;
+        }
+        const a = k.act;
+        a.e += dt;
+        const p = k.pose;
+        let stride = 0, crouch = 0, arm = 0.15 + Math.sin(k.phase) * 0.05, arm2 = -0.15, lean = 0, lie = 0, sit = 0, hop = 0;
+        let done = false;
+        const walkTo = (to, speed) => {
+          const d = to - k.x;
+          if (Math.abs(d) < 2) return true;
+          k.face = d > 0 ? 1 : -1;
+          k.x += Math.sign(d) * Math.min(Math.abs(d), speed * dt);
+          stride = 1;
+          return false;
+        };
+        switch (a.type) {
+          case "idle": done = a.e > a.dur; break;
+          case "wait": done = a.until(); arm = 0.1; break;
+          case "walk": done = walkTo(a.to, 55); arm = 0.2; break;
+          case "jump": {
+            const q = (a.e % 0.7) / 0.7;
+            hop = Math.sin(q * Math.PI) * 12; arm = -2.4; arm2 = 2.4; crouch = q < 0.15 ? 0.5 : 0;
+            done = a.e > a.dur; break;
+          }
+          case "wave": arm = -2.5 + Math.sin(a.e * 13) * 0.35; done = a.e > a.dur; break;
+          case "push": {
+            const q = clamp(a.e / a.dur, 0, 1);
+            k.face = a.to > a.from ? 1 : -1;
+            const r = lerp(a.r0, a.r1, q);
+            k.x = lerp(a.from, a.to, easeInOut(q));
+            snowman.rolling = { part: a.part, x: k.x + k.face * (r + 7), r, spin: k.x / Math.max(r, 1) };
+            stride = 0.8; arm = -1.2; arm2 = -1.1; lean = 0.25;
+            done = q >= 1;
+            if (done && a.part === "b") { snowman.b = a.r1; snowman.rolling = null; }
+            if (done && a.part !== "b") snowman.rolling.ready = true;
+            break;
+          }
+          case "lift": {
+            const q = clamp(a.e / a.dur, 0, 1);
+            const roll = snowman.rolling;
+            arm = -2.7; arm2 = -2.6; crouch = q < 0.3 ? 0.6 * (1 - q / 0.3) : 0;
+            if (roll) roll.lift = easeInOut(q);
+            done = q >= 1;
+            if (done && roll) { snowman[a.part] = roll.r; snowman.rolling = null; }
+            break;
+          }
+          case "decorate": {
+            k.face = layout.snowmanX > k.x ? 1 : -1;
+            arm = -2.2 + Math.sin(a.e * 9) * 0.2;
+            snowman.acc = clamp((a.e - 0.4) / 0.6, 0, 1);
+            done = a.e > a.dur; break;
+          }
+          case "throw": {
+            const tk = a.target;
+            k.face = tk.x > k.x ? 1 : -1;
+            if (a.e < 0.7) { crouch = 0.9; arm = 0.9; }                    // scoop up snow
+            else if (a.e < 1.05) { arm = 2.3; lean = -0.1; }                 // wind up
+            else { arm = -1.7; lean = 0.15; if (!a.thrown) { a.thrown = true; throwBall(k, tk); } }
+            done = a.e > 1.5; break;
+          }
+          case "hit": {
+            const q = a.e / a.dur;
+            sit = q < 0.75 ? Math.min(1, q * 6) : (1 - q) * 4; arm = -0.9; arm2 = -0.9;
+            done = q >= 1; break;
+          }
+          case "angel": {
+            lie = a.e < 0.5 ? easeInOut(a.e / 0.5) : a.e > a.dur - 0.6 ? easeInOut((a.dur - a.e) / 0.6) : 1;
+            const flap = lie > 0.95 ? Math.sin(a.e * 7) : 0;
+            arm = -1.5 + flap * 0.9; arm2 = -1.5 - flap * 0.9;
+            if (a.e > a.dur - 0.6 && !a.printed) { a.printed = true; angels.push({ x: k.x, y: k.y, age: 0 }); }
+            done = a.e > a.dur; break;
+          }
+        }
+        k.phase += dt * (stride ? 9 : 2);
+        const f = (key, v, rate) => follow("k" + k.id + key, v, rate);
+        p.stride = f("st", stride, 10); p.crouch = f("cr", crouch, 14); p.arm = f("a1", arm, 16); p.arm2 = f("a2", arm2, 16);
+        p.lean = f("ln", lean, 10); p.lie = f("li", lie, 12); p.sit = f("si", sit, 14); p.hop = hop;
+        p.face = f("fc", k.face, 12);
+        if (done) k.act = null;
+      }
+    }
+
+    function drawKid(k) {
+      const p = k.pose;
+      ctx.save();
+      ctx.translate(k.x, k.y - p.hop);
+      ctx.scale(KS, KS);
+      // shadow
+      ctx.fillStyle = "rgba(60, 78, 110, 0.25)";
+      ctx.beginPath(); ctx.ellipse(0, 1, 9 + p.lie * 8, 2, 0, 0, 7); ctx.fill();
+      ctx.scale(Math.sign(p.face || 1) * Math.max(0.3, Math.abs(p.face)), 1);   // turning, never paper-thin
+      if (p.lie > 0) { ctx.translate(0, -2 * p.lie); ctx.rotate(-p.lie * Math.PI / 2); }
+      ctx.rotate(p.lean);
+      const step = Math.sin(k.phase) * p.stride;
+      const hipY = -11 + p.crouch * 4 + p.sit * 7;
+      // legs (sitting: stuck out in front)
+      ctx.strokeStyle = "#2b3550"; ctx.lineWidth = 4; ctx.lineCap = "butt";
+      for (const s of [-1, 1]) {
+        const fx = s * 2 + step * 4 * s + p.sit * 9;
+        const fy = -3 + p.sit * -1;
+        ctx.beginPath(); ctx.moveTo(s * 2, hipY); ctx.lineTo(fx, fy); ctx.stroke();
+        ctx.fillStyle = "#1d1b1e"; ctx.fillRect(fx - 2.5, fy - 1, 6, 4);
+      }
+      const L = k.look;
+      // back arm
+      const armAt = (ang, shade) => {
+        ctx.save(); ctx.translate(shade ? -2 : 2, hipY - 13); ctx.rotate(ang);
+        ctx.fillStyle = shade ? "rgba(0,0,0,0.25)" : L.coat; ctx.fillRect(-2, 0, 4, 9);
+        if (shade) { ctx.fillStyle = L.coat; ctx.globalAlpha = 0.75; ctx.fillRect(-2, 0, 4, 9); ctx.globalAlpha = 1; }
+        ctx.fillStyle = L.hat; ctx.beginPath(); ctx.arc(0, 10, 2.3, 0, 7); ctx.fill();
+        ctx.restore();
+      };
+      armAt(p.arm2, true);
+      // coat
+      ctx.fillStyle = L.coat;
+      ctx.beginPath(); ctx.ellipse(0, hipY - 7, 7, 9.5, 0, 0, 7); ctx.fill();
+      ctx.fillRect(-7, hipY - 7, 14, 8);
+      // scarf (tail flutters)
+      ctx.fillStyle = L.scarf;
+      ctx.fillRect(-5, hipY - 16, 10, 3);
+      ctx.fillRect(-6 + Math.sin(k.phase * 1.3) * 1.5, hipY - 15, 3, 7);
+      // head + beanie
+      ctx.fillStyle = C.skin;
+      ctx.beginPath(); ctx.arc(0, hipY - 21, 5.5, 0, 7); ctx.fill();
+      ctx.fillStyle = "#1a1010"; ctx.fillRect(2.2, hipY - 22.5, 1.4, 1.6);
+      ctx.fillStyle = "#e88"; ctx.fillRect(1.5, hipY - 19.5, 2.5, 1.5);
+      ctx.fillStyle = L.hat;
+      ctx.beginPath(); ctx.arc(0, hipY - 22.5, 5.8, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = "#f4f1ea"; ctx.fillRect(-6, hipY - 23.5, 12, 2.4);
+      ctx.beginPath(); ctx.arc(0, hipY - 29, 2.2, 0, 7); ctx.fill();
+      armAt(p.arm, false);
+      ctx.restore();
+    }
+
+    function drawSnowmanStack(x, base, t) {
+      const s = snowman;
+      ctx.save();
+      ctx.translate(x, base);
+      const ball = (y, r, spin) => {
+        if (r <= 0) return;
+        ctx.fillStyle = C.snowMid; ctx.beginPath(); ctx.arc(0, y, r, 0, 7); ctx.fill();
+        ctx.fillStyle = "#f4f7fb"; ctx.beginPath(); ctx.arc(-r * 0.18, y - r * 0.12, r * 0.86, 0, 7); ctx.fill();
+        if (spin != null) {   // a few lumps show it rolling
+          ctx.fillStyle = C.snowMid;
+          for (let i = 0; i < 3; i++) { const a = spin + i * 2.1; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.12, 0, 7); ctx.fill(); }
+        }
+      };
+      if (s.b > 0) {
+        ctx.fillStyle = "rgba(20, 28, 45, 0.25)";
+        ctx.beginPath(); ctx.ellipse(4, 0, s.b + 7, 5, 0, 0, 7); ctx.fill();
+      }
+      const yb = -s.b + 1, ym = -2 * s.b - s.m + 6, yh = -2 * s.b - 2 * s.m - s.h + 11;
+      ball(yb, s.b); ball(ym, s.m); ball(yh, s.h);
+      if (s.h > 0) {
+        ctx.fillStyle = "#1d1b1e";
+        ctx.beginPath(); ctx.arc(-3.5, yh - 2, 1.4, 0, 7); ctx.arc(3.5, yh - 2, 1.4, 0, 7); ctx.fill();
+        ctx.fillStyle = "#f08a24";
+        ctx.beginPath(); ctx.moveTo(0, yh + 1); ctx.lineTo(12, yh + 3); ctx.lineTo(0, yh + 4); ctx.fill();
+      }
+      if (s.m > 0) {
+        ctx.fillStyle = "#1d1b1e";
+        for (const dy of [-4, 4]) { ctx.beginPath(); ctx.arc(0, ym + dy, 1.8, 0, 7); ctx.fill(); }
+      }
+      const a = s.acc;
+      if (a > 0 && s.h > 0) {
+        ctx.save();
+        ctx.globalAlpha = a;
+        // scarf
+        ctx.fillStyle = "#d23a33";
+        ctx.fillRect(-11, ym - s.m + 2, 22, 5);
+        const f = Math.sin(t * 3) * 3;
+        ctx.beginPath(); ctx.moveTo(-8, ym - s.m + 4); ctx.lineTo(-16 + f, ym - s.m + 16); ctx.lineTo(-11 + f, ym - s.m + 17); ctx.lineTo(-3, ym - s.m + 6); ctx.fill();
+        // hat drops on
+        const drop = (1 - a) * -14;
+        ctx.fillStyle = "#1d1b1e";
+        ctx.fillRect(-11, yh - s.h - 1 + drop, 22, 3); ctx.fillRect(-7, yh - s.h - 15 + drop, 14, 14);
+        // stick arms
+        ctx.strokeStyle = "#5b3a26"; ctx.lineWidth = 2; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-12, ym); ctx.lineTo(-30, ym - 12); ctx.moveTo(-24, ym - 8); ctx.lineTo(-28, ym - 16);
+        ctx.moveTo(12, ym); ctx.lineTo(30, ym - 8 + Math.sin(t * 2) * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      // a ball being rolled or lifted
+      const rl = s.rolling;
+      if (rl) {
+        let bx = rl.x, by = base - rl.r + 1;
+        if (rl.lift != null) {
+          const tx = x, ty = base + (rl.part === "m" ? -2 * s.b - rl.r + 6 : -2 * s.b - 2 * s.m - rl.r + 11);
+          bx = lerp(rl.x, tx, rl.lift); by = lerp(by, ty, rl.lift) - Math.sin(rl.lift * Math.PI) * 14;
+        }
+        ctx.save(); ctx.translate(bx, 0); ball(by, rl.r, rl.lift == null ? rl.spin : null); ctx.restore();
+      }
+    }
+
+    function drawAngels() {
+      for (const a of angels) {
+        const al = 0.5 * (1 - clamp((a.age - 90) / 30, 0, 1));
+        ctx.fillStyle = `rgba(150, 168, 196, ${al})`;
+        // the print a snow angel leaves: head, body, and fanned wings
+        ctx.beginPath(); ctx.ellipse(a.x - 15, a.y + 2, 4.5, 2.4, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(a.x - 2, a.y + 2, 10, 3, 0, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(a.x - 6, a.y + 0.5, 9, 2.2, -0.25, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(a.x - 6, a.y + 3.5, 9, 2.2, 0.25, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(a.x + 9, a.y + 2, 6, 3.2, 0, 0, 7); ctx.fill();
+      }
+    }
+
+    function drawBalls() {
+      ctx.fillStyle = "#f4f7fb";
+      for (const b of balls) {
+        const q = b.e / b.dur;
+        const x = lerp(b.x0, b.x1, q), y = lerp(b.y0, b.y1, q) - Math.sin(q * Math.PI) * 40;
+        ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+      }
+    }
+
+    // ---------- run ----------
+    const params = new URLSearchParams(location.search);
+    const fixedT = params.has("t") ? parseFloat(params.get("t")) : null;      // for previews: jump to this moment
+    const fixedS = params.has("s") ? parseFloat(params.get("s")) : null;      // ...with Santa called this long ago
+    const seed = params.has("seed") ? parseInt(params.get("seed"), 10) : null;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const SANTA_LEN = 36;
+    let now = 0, santaT = null, santaRuns = 0, last = null, onChange = null;
+
+    function step(dt) {
+      now += dt;
+      if (santaT != null) {
+        santaT += dt;
+        if (santaT > SANTA_LEN) { santaT = null; if (onChange) onChange(false); }
+      }
+      const phase = santaT == null ? -1 : santaT > 0.5 && santaT < 6.5 ? santaRuns * 2 : santaT > 19.6 && santaT < 25 ? santaRuns * 2 + 1 : -1;
+      updateKids(dt, phase);
+      draw(now, santaT, dt);
+    }
+
+    function callSanta() {
+      if (santaT != null) return false;
+      santaT = 0; santaRuns++;
+      if (onChange) onChange(true);
+      return true;
+    }
+
+    // Still frame: play the scene forward quietly, then hold.
+    function still(t, s) {
+      setupKids(seed != null ? seed : 7);
+      now = 0; santaT = null; particles.length = 0; notes.length = 0; noteAt = 0; starAt = 25; starP = -1;
+      for (const k in sm) delete sm[k];
+      const n = Math.round(t * 30);
+      for (let i = 0; i < n; i++) {
+        if (s != null && santaT == null && (n - i) / 30 <= s) { santaT = 0; santaRuns++; }
+        step(1 / 30);
+      }
+    }
+
+    function frame(ts) {
+      const dt = last == null ? 1 / 60 : clamp((ts - last) / 1000, 0, 0.1);
+      last = ts;
+      step(dt);
+      if (!reduce.matches) requestAnimationFrame(frame);
+    }
+
+    window.addEventListener("resize", () => {
+      resize();
+      if (fixedT != null) still(fixedT, fixedS);
+      else if (reduce.matches) still(20, null);
+      else for (const k of kids) k.x = clamp(k.x, area()[0], area()[1]);
+    });
+    reduce.addEventListener("change", () => { last = null; if (!reduce.matches) requestAnimationFrame(frame); else still(20, null); });
+    resize();
+    if (fixedT != null) still(fixedT, fixedS);
+    else if (reduce.matches) still(20, null);
+    else { setupKids(seed); requestAnimationFrame(frame); }
+
+    return {
+      callSanta,
+      isSantaHere: () => santaT != null,
+      onSantaChange: (cb) => { onChange = cb; }
+    };
+  }
+
+  global.QuietScene = { start };
+})(window);
+
+const quietScene = QuietScene.start(document.getElementById("scene"));
+
+// The Santa button: he only comes when called.
+(function () {
+  const btn = document.getElementById("santa-btn");
+  if (!btn) return;
+  btn.addEventListener("click", () => quietScene.callSanta());
+  quietScene.onSantaChange((here) => { btn.disabled = here; });
+})();

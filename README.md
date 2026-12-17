@@ -1,0 +1,23 @@
+# Quiet Tab
+
+A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, and a tiny winter village along the bottom — a lit Christmas tree with carolers, kids playing in the snow, and Santa, who only visits when you press the Santa button.
+
+## Install (Chrome, Mac or Windows)
+1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.
+2. In Chrome, go to `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json` in it).
+4. Open a new tab. If Chrome asks whether to keep the new tab page, choose **Keep it**.
+
+To update later: download the new ZIP, replace the folder's contents, and click the reload arrow on Quiet Tab in `chrome://extensions`.
+
+## Structure
+- `manifest.json` – extension config (Manifest V3)
+- `newtab.html` – the page
+- `css/style.css` – look and feel; `fonts/` – Jost, bundled so it works offline (license in `fonts/OFL.txt`)
+- `js/clock.js` – time and date
+- `js/snow.js` – snowfall
+- `js/moon.js` – the moon, lit to match the real phase for the current date (hover for phase and % lit)
+- `css/scene.css` + `js/scene.js` – the winter scene; random, never loops
+- `icons/` – extension icons
+
+Preview a moment of the scene with `newtab.html?t=<sec>&seed=<n>&s=<secs since Santa was called>`, or a moon date with `?date=2026-12-24T03:00`.
