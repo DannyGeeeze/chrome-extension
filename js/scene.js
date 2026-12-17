@@ -1267,8 +1267,8 @@
       let want = 0;                                    // target speed, smoothed below
       const goTo = (x, fast) => {
         const dx = x - d.x;
-        if (Math.abs(dx) < 6) return true;
-        d.face = Math.sign(dx); want = fast ? 230 : 70;
+        if (Math.abs(dx) < 4) return true;
+        d.face = Math.sign(dx); want = (fast ? 105 : 40) * Math.min(1, Math.abs(dx) / 40);   // eases in as it arrives
         return false;
       };
       // a snowball in the air? chase where it will land
@@ -1283,7 +1283,7 @@
           const tx = clamp(live ? b.x1 : d.to, lo - 40, hi + 40);
           d.to = tx;
           const there = goTo(tx, true);
-          if (live && d.hop === 0 && Math.abs(tx - d.x) < 70 && b.dur - b.e < 0.32) { d.hopV = 170; d.hop = 0.01; }   // leap for it
+          if (live && d.hop === 0 && Math.abs(tx - d.x) < 45 && b.dur - b.e < 0.3) { d.hopV = 120; d.hop = 0.01; }   // leap for it
           if (!live && there) { d.mode = "dig"; d.t = 0; d.dur = 1.2; d.ball = null; }
           else if (!live && d.t > 4) { d.mode = "idle"; d.t = 0; d.dur = 1; }
           break;
@@ -1297,14 +1297,14 @@
           if (goTo(d.to, false) || d.t > 8) { d.mode = "idle"; d.t = 0; d.dur = 0.8 + rng() * 1.5; }
           break;
         case "zoom":
-          if (goTo(d.to, true)) { d.mode = d.t < 4 ? "zoom" : "idle"; d.to = d.x < (lo + hi) / 2 ? hi - rng() * 60 : lo + rng() * 60; if (d.mode === "idle") { d.t = 0; d.dur = 1.2; } }
+          if (goTo(d.to, true) || d.t > 6) { d.mode = "idle"; d.t = 0; d.dur = 1.5 + rng() * 2; }   // a short happy run, then rest
           break;
         case "sit":
           d.sit = 1;
           if (d.t > d.dur) { d.sit = 0; d.mode = "idle"; d.t = 0; d.dur = 0.5; }
           break;
         case "bounce":
-          if (d.hop === 0 && d.t < d.dur) { d.hopV = 110; d.hop = 0.01; }
+          if (d.hop === 0 && d.t < d.dur && (d.t % 1.1) < 0.05) { d.hopV = 80; d.hop = 0.01; }
           if (d.t > d.dur && santaPhase < 0) { d.mode = "idle"; d.t = 0; d.dur = 1; }
           break;
         default: {   // idle: pick something to do
@@ -1312,24 +1312,24 @@
             const r = rng(), k = kids[Math.floor(rng() * kids.length)];
             d.t = 0;
             if (r < 0.45 && k) { d.mode = "trot"; d.to = clamp(k.x + (rng() < 0.5 ? -28 : 28), lo, hi); }
-            else if (r < 0.65) { d.mode = "sit"; d.dur = 2 + rng() * 3; }
-            else if (r < 0.8) { d.mode = "zoom"; d.to = rng() < 0.5 ? lo + 30 : hi - 30; }
+            else if (r < 0.62) { d.mode = "sit"; d.dur = 3 + rng() * 4; }
+            else if (r < 0.72) { d.mode = "zoom"; d.to = clamp(d.x + (rng() < 0.5 ? -1 : 1) * (120 + rng() * 120), lo, hi); }
             else if (r < 0.9) { d.mode = "dig"; d.dur = 1.2; }
             else { d.mode = "trot"; d.to = clamp(d.x + (rng() - 0.5) * 300, lo, hi); }
           }
         }
       }
-      d.speed = follow("dogv", want, 6);
+      d.speed = follow("dogv", want, 2.5);
       d.x += d.face * d.speed * dt;
-      d.phase += dt * (4 + d.speed * 0.06);
-      if (d.hop > 0) { d.hopV -= 600 * dt; d.hop += d.hopV * dt; if (d.hop <= 0) { d.hop = 0; d.hopV = 0; poof(d.x, layout.gy + 8, 3); } }
+      d.phase += dt * (2 + d.speed * 0.09);
+      if (d.hop > 0) { d.hopV -= 420 * dt; d.hop += d.hopV * dt; if (d.hop <= 0) { d.hop = 0; d.hopV = 0; poof(d.x, layout.gy + 8, 3); } }
     }
 
     function drawDog() {
       const d = dog;
       const sit = follow("dogsit", d.sit, 8), dig = follow("dogdig", d.dig, 10);
       const face = follow("dogface", d.face, 10);
-      const run = clamp(d.speed / 230, 0, 1), trot = clamp(d.speed / 70, 0, 1);
+      const run = clamp(d.speed / 105, 0, 1), trot = clamp(d.speed / 40, 0, 1);
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.fillStyle = "rgba(60, 78, 110, 0.25)";
@@ -1348,7 +1348,7 @@
       };
       leg(-7, Math.PI); leg(6, 0); leg(-5, 0); leg(8, Math.PI);
       // tail, wagging (faster when happy)
-      const wag = Math.sin(d.t * (sit ? 9 : 14)) * 0.6;
+      const wag = Math.sin(d.t * (sit ? 6 : 8)) * 0.6;
       ctx.strokeStyle = fur; ctx.lineWidth = 2.2; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(-10, -10); ctx.quadraticCurveTo(-15, -14 + wag * 3, -16 + wag * 2, -19); ctx.stroke();
       // body
@@ -1362,7 +1362,7 @@
       ctx.fillRect(hx + 2, hy - 0.5, 5.5, 3.8);                                       // snout
       ctx.fillStyle = "#1d1b1e"; ctx.fillRect(hx + 6.5, hy - 0.8, 1.8, 1.8); ctx.fillRect(hx + 1.2, hy - 2.2, 1.3, 1.3);
       ctx.fillStyle = dark;                                                            // floppy ear flaps as it runs
-      ctx.save(); ctx.translate(hx - 2, hy - 3); ctx.rotate(0.3 + run * 0.6 * Math.sin(ph * 2)); ctx.fillRect(-1.5, 0, 3.2, 6); ctx.restore();
+      ctx.save(); ctx.translate(hx - 2, hy - 3); ctx.rotate(0.3 + run * 0.4 * Math.sin(ph * 2)); ctx.fillRect(-1.5, 0, 3.2, 6); ctx.restore();
       ctx.restore();
     }
 
