@@ -1,6 +1,6 @@
 # Quiet Tab
 
-A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, and a countdown to Christmas, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
+A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, a countdown to Christmas, a short list of upcoming tests and assignments beside the clock, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
 
 ## Install (Chrome, Mac or Windows)
 1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.
@@ -19,6 +19,7 @@ To update later: download the new ZIP, replace the folder's contents, and click 
 - `js/snow.js` – snowfall
 - `js/aurora.js` – northern lights on about one night in three (`?aurora=1` to preview)
 - `js/moon.js` – the moon, lit to match the real phase for the current date (hover for phase and % lit)
+- `css/upcoming.css` + `js/upcoming.js` – the Upcoming list: click **+ Add**, type a name and pick a date ("test", "quiz" or "project" in the name picks the present's color); click a present to unwrap it when you're done. The **Upcoming** button (top left) shows or hides the list. Saved only in this Chrome.
 - `css/scene.css` + `js/scene.js` – the winter scene; random, never loops
 - `icons/` – extension icons
 

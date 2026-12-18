@@ -5,6 +5,7 @@
   <title>New Tab</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/scene.css">
+  <link rel="stylesheet" href="css/upcoming.css">
 </head>
 <body>
   <canvas id="aurora" aria-hidden="true"></canvas>
@@ -15,6 +16,12 @@
     <div id="date" class="date"></div>
     <div id="countdown" class="countdown"></div>
   </main>
+  <section id="upcoming" aria-label="Upcoming tests and assignments"></section>
+  <button id="upcoming-btn" type="button" title="Show or hide upcoming tests and assignments" aria-controls="upcoming">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="2" y="7" width="12" height="8" fill="#d23a33"/><rect x="1" y="4" width="14" height="3" fill="#e0574f"/><rect x="7" y="4" width="2" height="11" fill="#f2d27a"/><rect x="4" y="1" width="3" height="3" fill="#f2d27a"/><rect x="9" y="1" width="3" height="3" fill="#f2d27a"/></svg>
+    <span>Upcoming</span>
+    <span id="upcoming-count">0</span>
+  </button>
   <canvas id="scene" aria-hidden="true"></canvas>
   <button id="santa-btn" type="button" title="Call Santa" aria-label="Call Santa">
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -29,5 +36,6 @@
   <script src="js/snow.js"></script>
   <script src="js/scene.js"></script>
   <script src="js/clock.js"></script>
+  <script src="js/upcoming.js"></script>
 </body>
 </html>

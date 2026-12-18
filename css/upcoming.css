@@ -1,0 +1,135 @@
+/* Upcoming: bullet list of tests and assignments beside the clock (js/upcoming.js) */
+#upcoming-btn {
+  position: fixed;
+  left: 18px;
+  top: 18px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px 0 11px;
+  border: 1px solid rgba(238, 241, 246, 0.16);
+  border-radius: 17px;
+  background: rgba(10, 13, 20, 0.55);
+  color: #aab2bf;
+  font: 300 11px/1 Jost, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s, border-color 0.2s;
+}
+#upcoming-btn:hover, #upcoming-btn.on { opacity: 1; }
+#upcoming-btn:hover { border-color: rgba(238, 241, 246, 0.3); color: #e8ecf2; }
+#upcoming-btn:focus-visible { outline: 2px solid #9fb0c8; outline-offset: 2px; }
+#upcoming-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(238, 241, 246, 0.1);
+  color: #e8ecf2;
+  font-size: 11px;
+  letter-spacing: 0;
+  display: grid;
+  place-items: center;
+}
+
+#upcoming {
+  position: fixed;
+  top: 50%;
+  left: calc(50% + min(19vw, 270px));
+  width: min(300px, calc(50% - min(19vw, 270px) - 28px));
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#upcoming[hidden] { display: none; }
+@media (max-width: 900px) { #upcoming { display: none; } }
+
+.up-row { display: flex; align-items: center; gap: 12px; }
+.up-row.done { opacity: 0.45; }
+.up-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 300;
+  color: #e8ecf2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.up-row.done .up-title { color: #5d6573; text-decoration: line-through; }
+.up-due { flex: none; font-size: 13px; font-weight: 300; color: #6b7383; }
+.up-due.soon { color: #e8b04a; }
+.up-due.now { color: #e0574f; }
+.up-del {
+  flex: none;
+  width: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6b7383;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
+}
+.up-row:hover .up-del, .up-del:focus-visible { opacity: 1; }
+.up-del:hover { color: #e0574f; }
+
+/* the present bullet */
+.up-gift-btn { flex: none; width: 16px; height: 18px; padding: 0; border: 0; background: none; cursor: pointer; }
+.up-gift-btn:hover { animation: up-wiggle 0.45s ease-in-out; }
+.up-gift-btn:focus-visible { outline: 1px solid #9fb0c8; outline-offset: 2px; }
+.up-gift { position: relative; display: block; width: 16px; height: 18px; }
+.up-box { position: absolute; left: 2px; bottom: 1px; width: 12px; height: 9px; background: var(--wrap); }
+.up-box::after { content: ""; position: absolute; left: 5px; top: 0; width: 2px; height: 9px; background: #f2d27a; }
+.up-lid {
+  position: absolute; left: 1px; bottom: 10px; width: 14px; height: 3px; background: var(--wrap);
+  transform-origin: 0% 100%; transition: transform 0.35s ease;
+}
+.up-lid::before { content: ""; position: absolute; left: 6px; top: 0; width: 2px; height: 3px; background: #f2d27a; }
+.up-lid::after {
+  content: ""; position: absolute; left: 3px; top: -3px; width: 3px; height: 3px; background: #f2d27a;
+  box-shadow: 5px 0 0 #f2d27a;
+}
+.up-star {
+  position: absolute; left: 6px; top: -3px; width: 4px; height: 4px; background: #f2c94c;
+  transform: rotate(45deg); opacity: 0; transition: opacity 0.3s;
+}
+.up-row.done .up-lid { transform: translate(-2px, -4px) rotate(-24deg); }
+.up-row.done .up-star { opacity: 1; }
+@keyframes up-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+
+/* + Add */
+.up-add {
+  align-self: flex-start;
+  margin-left: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #4b5260;
+  font: 300 12px/1.4 Jost, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.up-add:hover, .up-add:focus-visible { color: #aab2bf; outline: none; }
+.up-form { display: flex; align-items: center; gap: 8px; margin-left: 28px; }
+.up-in {
+  height: 28px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid rgba(238, 241, 246, 0.18);
+  background: transparent;
+  color: #e8ecf2;
+  font: 300 14px Jost, sans-serif;
+  outline: none;
+}
+.up-in:focus { border-bottom-color: rgba(238, 241, 246, 0.45); }
+.up-in::placeholder { color: #4b5260; }
+.up-name { flex: 1; min-width: 0; }
+.up-date { width: 118px; font-size: 12px; color: #8b93a1; color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) { .up-gift-btn:hover { animation: none; } .up-lid, .up-star { transition: none; } }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Quiet Tab",
-  "version": "1.6.0",
-  "description": "A quiet new tab: a big clock, gentle snow, today's moon, northern lights, and a tiny winter village with Santa.",
+  "version": "1.7.0",
+  "description": "A quiet new tab: a big clock, gentle snow, today's moon, northern lights, a tiny winter village with Santa, and what's due next.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
@@ -11,5 +11,8 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "permissions": [
+    "storage"
+  ]
 }
