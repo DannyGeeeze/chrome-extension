@@ -66,6 +66,68 @@
     return g;
   }
 
+  const pickedFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const monthFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+  const HOLLY = '<svg viewBox="0 0 22 12" width="20" height="11" aria-hidden="true"><path d="M1 7 L4 4 L6 6 L9 3 L11 6 L8 8 L6 7 L4 9 Z" fill="#2f7a46"/><path d="M21 7 L18 4 L16 6 L13 3 L11 6 L14 8 L16 7 L18 9 Z" fill="#3d8f56"/><rect x="9" y="6" width="3" height="3" fill="#d23a33"/><rect x="11.5" y="8" width="3" height="3" fill="#e0574f"/><rect x="7.5" y="8.5" width="3" height="3" fill="#b8302a"/></svg>';
+  const SNOWCAP = '<svg class="up-cal-snow" viewBox="0 0 100 7" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H100 V3 Q95 6 90 3 Q84 7 78 3.5 Q70 6 64 3 Q57 7 50 3.2 Q43 6 36 3 Q30 6.5 24 3 Q17 6 11 3.4 Q5 6 0 3 Z" fill="#dfe6ef"/></svg>';
+
+  // A small holiday calendar: holly, a snowy edge, the picked day wrapped like a present,
+  // a star on Christmas, and a colored dot on days that already have something due.
+  function calendar(selected, onPick) {
+    const box = el("div", "up-cal");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Pick a due date");
+    let month = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    const today = day(nowDate());
+    function draw() {
+      box.innerHTML = SNOWCAP;
+      const head = el("div", "up-cal-head");
+      const title = el("div", "up-cal-title");
+      title.innerHTML = HOLLY;
+      title.append(el("span", null, monthFmt.format(month)));
+      const prev = el("button", "up-cal-nav", "‹"); prev.type = "button"; prev.setAttribute("aria-label", "Previous month");
+      const next = el("button", "up-cal-nav", "›"); next.type = "button"; next.setAttribute("aria-label", "Next month");
+      prev.addEventListener("click", () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); draw(); });
+      next.addEventListener("click", () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); draw(); });
+      head.append(prev, title, next);
+      const grid = el("div", "up-cal-grid");
+      for (const w of ["S", "M", "T", "W", "T", "F", "S"]) grid.append(el("div", "up-cal-wd", w));
+      const due = {};
+      for (const it of state.items) if (!it.done) (due[it.date] = due[it.date] || []).push(TYPES[it.type] || TYPES.hw);
+      const start = new Date(month); start.setDate(1 - month.getDay());
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const b = el("button", "up-cal-day");
+        b.type = "button";
+        b.append(el("span", "up-cal-num", d.getDate()));
+        const k = iso(d);
+        if (d.getMonth() !== month.getMonth()) b.classList.add("out");
+        if (d.getDay() === 0 || d.getDay() === 6) b.classList.add("wkend");
+        if (+d === +today) b.classList.add("today");
+        if (+d === +day(selected)) b.classList.add("sel");
+        if (d.getMonth() === 11 && d.getDate() === 25) { b.classList.add("xmas"); b.title = "Christmas"; }
+        if (d < today) b.classList.add("past");
+        if (due[k]) {
+          const dots = el("span", "up-cal-dots");
+          for (const c of due[k].slice(0, 3)) { const dot = el("span"); dot.style.background = c; dots.append(dot); }
+          b.append(dots);
+        }
+        b.setAttribute("aria-label", pickedFmt.format(d));
+        b.addEventListener("click", () => onPick(d));
+        grid.append(b);
+      }
+      const foot = el("div", "up-cal-foot");
+      for (const [label, d] of [["Today", today], ["Tomorrow", new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)]]) {
+        const q = el("button", "up-cal-quick", label); q.type = "button";
+        q.addEventListener("click", () => onPick(d));
+        foot.append(q);
+      }
+      box.append(head, grid, foot);
+    }
+    draw();
+    return box;
+  }
+
   function render() {
     const today = day(nowDate());
     // Unwrapped items fall off a week after they were due.
@@ -108,13 +170,28 @@
       const form = el("form", "up-form");
       const name = el("input", "up-in up-name");
       name.type = "text"; name.placeholder = "Chem test, essay, quiz..."; name.maxLength = 80;
-      const date = el("input", "up-in up-date");
-      date.type = "date"; date.value = iso(nextSchoolDay(nowDate()));
-      form.append(name, date);
-      form.addEventListener("submit", (e) => { e.preventDefault(); add(name.value, date.value); });
+      let picked = nextSchoolDay(nowDate());
+      const dateBtn = el("button", "up-in up-date");
+      dateBtn.type = "button";
+      dateBtn.setAttribute("aria-haspopup", "dialog");
+      const showPicked = () => { dateBtn.textContent = pickedFmt.format(picked); };
+      showPicked();
+      let cal = null;
+      const closeCal = () => { if (cal) { cal.remove(); cal = null; dateBtn.setAttribute("aria-expanded", "false"); } };
+      dateBtn.addEventListener("click", () => {
+        if (cal) return closeCal();
+        cal = calendar(picked, (d) => { picked = d; showPicked(); closeCal(); name.focus(); });
+        form.append(cal);
+        dateBtn.setAttribute("aria-expanded", "true");
+      });
+      form.append(name, dateBtn);
+      form.addEventListener("submit", (e) => { e.preventDefault(); add(name.value, iso(picked)); });
       form.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") { adding = false; render(); }
-        if (e.key === "Enter" && e.target === date) { e.preventDefault(); add(name.value, date.value); }
+        if (e.key === "Escape") { if (cal) closeCal(); else { adding = false; render(); } }
+      });
+      document.addEventListener("pointerdown", function outside(e) {
+        if (!form.isConnected) return document.removeEventListener("pointerdown", outside);
+        if (cal && !form.contains(e.target)) closeCal();
       });
       name.addEventListener("input", () => { addBtn.textContent = name.value.trim() ? "Add" : "Cancel"; });
       listEl.append(form);
@@ -125,7 +202,7 @@
     addBtn.type = "button";
     addBtn.addEventListener("click", () => {
       const name = listEl.querySelector(".up-name");
-      if (adding && name && name.value.trim()) add(name.value, listEl.querySelector(".up-date").value);
+      if (adding && name && name.value.trim()) name.form.requestSubmit();
       else { adding = !adding; render(); }
     });
     listEl.append(addBtn);

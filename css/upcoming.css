@@ -116,7 +116,7 @@
   cursor: pointer;
 }
 .up-add:hover, .up-add:focus-visible { color: #aab2bf; outline: none; }
-.up-form { display: flex; align-items: center; gap: 8px; margin-left: 28px; }
+.up-form { position: relative; display: flex; align-items: center; gap: 8px; margin-left: 28px; }
 .up-in {
   height: 28px;
   padding: 0 2px;
@@ -130,6 +130,68 @@
 .up-in:focus { border-bottom-color: rgba(238, 241, 246, 0.45); }
 .up-in::placeholder { color: #4b5260; }
 .up-name { flex: 1; min-width: 0; }
-.up-date { width: 118px; font-size: 12px; color: #8b93a1; color-scheme: dark; }
+.up-date { flex: none; width: auto; font-size: 12px; color: #aab2bf; cursor: pointer; text-align: left; }
+.up-date:hover { color: #e8ecf2; }
 
-@media (prefers-reduced-motion: reduce) { .up-gift-btn:hover { animation: none; } .up-lid, .up-star { transition: none; } }
+/* holiday calendar */
+.up-cal {
+  position: absolute;
+  right: 0;
+  top: 36px;
+  z-index: 5;
+  width: 244px;
+  padding: 16px 14px 12px;
+  border: 1px solid rgba(238, 241, 246, 0.1);
+  border-radius: 12px;
+  background: rgba(10, 13, 20, 0.96);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: up-cal-in 0.18s ease-out;
+}
+@keyframes up-cal-in { from { opacity: 0; transform: translateY(-4px); } }
+.up-cal-snow { position: absolute; left: 0; top: 0; width: 100%; height: 8px; opacity: 0.85; }
+.up-cal-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 10px; }
+.up-cal-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 300; letter-spacing: 0.06em; color: #e8ecf2; }
+.up-cal-nav {
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none;
+  color: #6b7383; font: 300 18px/24px Jost, sans-serif; cursor: pointer;
+}
+.up-cal-nav:hover { color: #e8ecf2; background: rgba(238, 241, 246, 0.06); }
+.up-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.up-cal-wd { text-align: center; font-size: 10px; letter-spacing: 0.1em; color: #4b5260; padding-bottom: 4px; }
+.up-cal-day {
+  position: relative; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: none;
+  color: #cfd5de; font: 300 13px Jost, sans-serif; cursor: pointer;
+}
+.up-cal-day:hover { background: rgba(238, 241, 246, 0.07); }
+.up-cal-day.wkend { color: #8b93a1; }
+.up-cal-day.past { color: #4b5260; }
+.up-cal-day.out { color: #343a45; }
+.up-cal-day.today { border-color: rgba(159, 176, 200, 0.55); }
+.up-cal-num { position: relative; z-index: 1; }
+/* the picked day is wrapped like a present */
+.up-cal-day.sel { background: #b8302a; color: #fff; border-color: transparent; }
+.up-cal-day.sel::before { content: ""; position: absolute; left: calc(50% - 1.5px); top: 0; bottom: 0; width: 3px; background: rgba(242, 210, 122, 0.55); }
+.up-cal-day.sel::after {
+  content: ""; position: absolute; left: calc(50% - 6px); top: -4px; width: 4px; height: 4px; background: #f2d27a;
+  box-shadow: 7px 0 0 #f2d27a;
+}
+/* Christmas gets a star */
+.up-cal-day.xmas { color: #f2c94c; }
+.up-cal-day.xmas::after {
+  content: ""; position: absolute; right: 3px; top: 3px; width: 4px; height: 4px; background: #f2c94c;
+  transform: rotate(45deg); box-shadow: 0 0 0 2px rgba(242, 201, 76, 0.18);
+}
+.up-cal-day.xmas.sel::after { left: calc(50% - 6px); right: auto; top: -4px; transform: none; background: #f2d27a; box-shadow: 7px 0 0 #f2d27a; }
+/* days that already have something due */
+.up-cal-dots { position: absolute; left: 0; right: 0; bottom: 3px; display: flex; justify-content: center; gap: 2px; }
+.up-cal-dots span { width: 3px; height: 3px; }
+.up-cal-day.sel .up-cal-dots span { box-shadow: 0 0 0 1px #b8302a; }
+.up-cal-foot { display: flex; gap: 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(238, 241, 246, 0.06); }
+.up-cal-quick {
+  padding: 0; border: 0; background: none; color: #6b7383; cursor: pointer;
+  font: 300 11px Jost, sans-serif; letter-spacing: 0.16em; text-transform: uppercase;
+}
+.up-cal-quick:hover { color: #e8ecf2; }
+
+@media (prefers-reduced-motion: reduce) { .up-gift-btn:hover { animation: none; } .up-lid, .up-star { transition: none; } .up-cal { animation: none; } }
