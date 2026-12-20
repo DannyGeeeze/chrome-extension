@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quiet Tab",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "A quiet new tab: a big clock, gentle snow, today's moon, northern lights, a tiny winter village with Santa, and what's due next.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"

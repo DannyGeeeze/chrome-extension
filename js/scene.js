@@ -234,6 +234,46 @@
       ctx.fillStyle = C.snowLight; ctx.fillRect(x - 8, base - 84, 16, 3);
     }
 
+    // A menorah in the snow left of the carolers, all nine candles lit.
+    function drawMenorah(x, base, t) {
+      const top = base - 50;                                   // where the eight branch cups sit
+      band(ctx, x, top - 6, 46, 26, "255, 196, 100", 0.14);
+      ctx.fillStyle = "rgba(255, 200, 110, 0.1)";
+      ctx.beginPath(); ctx.ellipse(x, base, 34, 5, 0, 0, 7); ctx.fill();
+      const gold = "#d4a53a", dark = "#a87c22", lite = "#f0cf6a";
+      // stepped base and the center stem
+      ctx.fillStyle = dark; ctx.fillRect(x - 14, base - 4, 28, 4);
+      ctx.fillStyle = gold; ctx.fillRect(x - 9, base - 8, 18, 4);
+      ctx.fillRect(x - 2, top - 6, 4, base - 8 - (top - 6));
+      ctx.fillStyle = lite; ctx.fillRect(x - 2, top - 6, 1, base - 8 - (top - 6));
+      // four branches a side: each drops from its cup, then turns in to the stem
+      for (let i = 1; i <= 4; i++) {
+        const bx = 8 * i, by = top + 4 + 5 * i;
+        for (const sgn of [-1, 1]) {
+          const ox = x + sgn * bx;
+          ctx.fillStyle = gold;
+          ctx.fillRect(ox - 1.5, top, 3, by - top + 3);
+          ctx.fillRect(Math.min(ox, x), by, Math.abs(ox - x), 3);
+          ctx.fillStyle = dark; ctx.fillRect(Math.min(ox, x), by + 2, Math.abs(ox - x), 1);
+        }
+      }
+      // cups, candles and flames; the shamash sits up higher in the middle
+      const CANDLE = ["#f4f1ea", "#6fa3d8", "#f4f1ea", "#6fa3d8"];
+      for (let i = -4; i <= 4; i++) {
+        const cx = x + 8 * i, shamash = i === 0;
+        const cupY = shamash ? top - 9 : top - 2;
+        ctx.fillStyle = gold; ctx.fillRect(cx - 3, cupY, 6, 3);
+        ctx.fillStyle = shamash ? "#f4f1ea" : CANDLE[(i + 4) % 4];
+        ctx.fillRect(cx - 1.5, cupY - 9, 3, 9);
+        const fl = 1 + 0.18 * Math.sin(t * 9 + i * 1.7) + 0.1 * Math.sin(t * 23 + i * 3.1);
+        const fy = cupY - 10;
+        ctx.fillStyle = "rgba(255, 200, 100, 0.16)"; ctx.fillRect(cx - 4, fy - 7 * fl, 8, 8 * fl + 1);   // stepped glow
+        ctx.fillStyle = "#f2a23a"; ctx.fillRect(cx - 1.5, fy - 5.5 * fl, 3, 5.5 * fl);
+        ctx.fillStyle = "#ffe08a"; ctx.fillRect(cx - 0.75, fy - 4.5 * fl, 1.5, 4 * fl);
+        ctx.fillStyle = "#3a2a22"; ctx.fillRect(cx - 0.4, fy, 0.8, 1);                                 // wick
+      }
+    }
+
     // ---------- the big tree and the carolers ----------
     const LIGHT_COLORS = ["255, 92, 80", "255, 206, 90", "110, 170, 255", "120, 225, 140", "255, 140, 210"];
     const TREE_S = 1.15;   // the tree's own scale
@@ -795,6 +835,7 @@
       if (starP >= 0) { starP += dt / 1.1; drawShootingStar(starP); if (starP >= 1) starP = -1; }
       drawLamp(layout.lampX, gy + 2, now);
       drawAngels();
+      drawMenorah(layout.treeX - 205, gy + 2, now);
       drawSnowmanStack(layout.snowmanX, gy + 2, now);
       for (const k of [...kids].sort((a, b) => a.y - b.y)) drawKid(k);
       drawDog();
