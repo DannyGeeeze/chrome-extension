@@ -80,14 +80,68 @@
         snowmanX: Math.round(Math.min(w * 0.30, treeX - 240)),
         lampX: cabinX + 150 + 30,
         trees,
-        far: Array.from({ length: 9 }, (_, i) => ({ x: (i / 8) * w + (r() - 0.5) * 160, rx: 260 + r() * 220, ry: 4 + r() * 18 }))
+        far: Array.from({ length: 9 }, (_, i) => ({ x: (i / 8) * w + (r() - 0.5) * 160, rx: 260 + r() * 220, ry: 4 + r() * 18 })),
+        ranges: [makeRange(w, gy, 23, 150, 92, 165), makeRange(w, gy, 41, 110, 58, 112)]
       };
     }
 
+    // A jagged mountain ridge: peaks and saddles in straight lines, each peak with a snow cap.
+    function makeRange(w, gy, seed, step, lo, hi) {
+      const r = rand(seed), pts = [], peaks = [];
+      let x = -60 - r() * step;
+      pts.push([x, gy]);
+      while (x < w + 60) {
+        const top = gy - (lo + r() * (hi - lo)), half = step * (0.45 + r() * 0.35);
+        const sad = gy - (lo * 0.35 + r() * lo * 0.3);
+        pts.push([x + half * 0.5, lerp(sad, top, 0.55) + (r() - 0.5) * 8]);   // a shoulder on the way up
+        pts.push([x + half, top]);
+        peaks.push({ i: pts.length - 1, depth: 0.62 + r() * 0.22 });
+        pts.push([x + half * 1.55, lerp(sad, top, 0.5) + (r() - 0.5) * 8]);
+        x += half * 2;
+        pts.push([x, sad]);
+      }
+      pts.push([x, gy]);
+      return { pts, peaks, gy };
+    }
+
     // ---------- static pieces ----------
+    // Distant snow-capped mountains. Colors follow daylight from sky.js: hazy blue by day, dim and moonlit at night.
+    const MT = {
+      night: [["#121925", "#7f8ca3"], ["#171f2e", "#9aa7bd"]],
+      day: [["#8fa4c0", "#f1f5fa"], ["#7489a8", "#f8fafd"]],
+      hillNight: "#1a2233", hillDay: "#6f86a6"
+    };
+    const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mixHex = (a, b, k) => { const A = hexRgb(a), B = hexRgb(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(",")})`; };
+    function daylight() { const q = window.QuietSky; return q && typeof q.day === "number" ? q.day : 0; }
+    function drawMountains() {
+      const day = daylight();
+      layout.ranges.forEach((rg, li) => {
+        const { pts, peaks } = rg;
+        ctx.fillStyle = mixHex(MT.night[li][0], MT.day[li][0], day);
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath(); ctx.fill();
+        // snow caps: from the peak down each flank to a ragged snowline
+        ctx.fillStyle = mixHex(MT.night[li][1], MT.day[li][1], day);
+        for (const pk of peaks) {
+          const [px, py] = pts[pk.i], [lx, ly] = pts[pk.i - 1], [rx, ry] = pts[pk.i + 1];
+          const d = pk.depth, ax = lerp(px, lx, d), ay = lerp(py, ly, d), bx = lerp(px, rx, d), by = lerp(py, ry, d);
+          ctx.beginPath();
+          ctx.moveTo(px, py); ctx.lineTo(bx, by);
+          const n = 4;
+          for (let j = 1; j < n; j++) {
+            const x = lerp(bx, ax, j / n), y = lerp(by, ay, j / n) + (j % 2 ? 9 : -3);
+            ctx.lineTo(x, y);
+          }
+          ctx.lineTo(ax, ay); ctx.closePath(); ctx.fill();
+        }
+      });
+    }
+
     function drawHills() {
       const { gy, far } = layout;
-      ctx.fillStyle = C.hillFar;
+      ctx.fillStyle = mixHex(MT.hillNight, MT.hillDay, daylight());
       for (const h of far) {
         ctx.beginPath();
         ctx.ellipse(h.x, gy + 10, h.rx, h.ry + 30, 0, Math.PI, 0);
@@ -830,6 +884,7 @@
       ctx.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);
       ctx.clearRect(0, 0, W, H);
 
+      drawMountains();
       drawHills();
       drawSledHill();
       for (const tr of trees) drawPine(tr.x, gy + 4 - hillLift(tr.x), tr.s);

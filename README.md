@@ -15,6 +15,7 @@ To update later: download the new ZIP, replace the folder's contents, and click 
 - `newtab.html` – the page
 - `css/style.css` – look and feel; `fonts/` – Jost, bundled so it works offline (license in `fonts/OFL.txt`)
 - `js/clock.js` – time, date and days until Christmas
+- Snow-capped mountains far in the back, hazy blue by day and moonlit at night (in `js/scene.js`)
 - `js/sky.js` – the sky and sun, worked out from the date and time (preview with `?hour=13.5`)
 - `js/wind.js` – a gentle shared breeze that tilts the snow and carries the chimney smoke
 - `js/snow.js` – snowfall

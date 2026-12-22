@@ -83,6 +83,7 @@
       // how much daylight: 0 at night, 1 in full day (drives text colors, moon, aurora)
       const day = clamp((s.elev + 4) / 10, 0, 1);
       document.documentElement.style.setProperty("--day", day.toFixed(3));
+      global.QuietSky.day = day;   // the scene tints its mountains by this
       document.body.classList.toggle("day", day > 0.5);
       document.body.classList.toggle("dusk", day > 0.05 && day <= 0.5);
       // the sun crosses the sky in an arc, rising bottom-left, highest at noon, setting bottom-right
