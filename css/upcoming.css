@@ -195,3 +195,13 @@
 .up-cal-quick:hover { color: #e8ecf2; }
 
 @media (prefers-reduced-motion: reduce) { .up-gift-btn:hover { animation: none; } .up-lid, .up-star { transition: none; } .up-cal { animation: none; } }
+
+/* daytime: lighter text so it reads on the blue sky */
+body.day .up-title { color: #ffffff; }
+body.day .up-due { color: #e3ebf5; }
+body.day .up-due.soon { color: #ffd36b; }
+body.day .up-due.now { color: #ffb0a6; }
+body.day .up-row.done .up-title { color: #d3dde9; }
+body.day .up-add { color: #dfe8f2; }
+body.day .up-in { color: #ffffff; border-bottom-color: rgba(255, 255, 255, 0.45); }
+body.day .up-in::placeholder { color: #d7e1ec; }

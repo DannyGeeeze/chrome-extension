@@ -101,3 +101,28 @@ body {
   opacity: 0.85;
   pointer-events: none;
 }
+
+/* the sky follows the real sun (js/sky.js); --day goes 0 (night) to 1 (full day) */
+:root { --day: 0; }
+#sky {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  transition: background 2s linear;
+}
+#sun {
+  position: fixed;
+  width: 200px;
+  height: 200px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 3s ease, top 30s linear, left 30s linear;
+}
+#moon { opacity: calc(1 - var(--day)); transition: opacity 3s ease; }
+#aurora { opacity: max(0, calc(0.85 - var(--day) * 3)); }
+.clock, .date, .countdown { transition: color 2s ease, text-shadow 2s ease; }
+body.dusk, body.day { --muted: #c9d3e0; }
+body.dusk .countdown, body.day .countdown { color: #aeb9c8; }
+body.day { --snow: #f4f7fb; --muted: #eef3f9; }
+body.day .countdown { color: #e2eaf4; }
+body.day .clock, body.day .date, body.day .countdown, body.day #upcoming { text-shadow: 0 1px 10px rgba(25, 45, 80, 0.35); }

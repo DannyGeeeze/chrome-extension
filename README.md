@@ -1,6 +1,6 @@
 # Quiet Tab
 
-A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, a countdown to Christmas, a short list of upcoming tests and assignments beside the clock, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, a menorah with all its candles lit, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button: he lands on the roof, goes down the chimney and comes out the front door.
+A quiet Chrome new tab: a big thin clock (Jost) with gentle `*` snow under a sky that follows the real sun (blue by day, sunset colors, then night-black), a sun that crosses it by day, a moon at night that shows the real phase for today, northern lights on some nights, a countdown to Christmas, a short list of upcoming tests and assignments beside the clock, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, a menorah with all its candles lit, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button: he lands on the roof, goes down the chimney and comes out the front door.
 
 ## Install (Chrome, Mac or Windows)
 1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.
@@ -15,6 +15,7 @@ To update later: download the new ZIP, replace the folder's contents, and click 
 - `newtab.html` – the page
 - `css/style.css` – look and feel; `fonts/` – Jost, bundled so it works offline (license in `fonts/OFL.txt`)
 - `js/clock.js` – time, date and days until Christmas
+- `js/sky.js` – the sky and sun, worked out from the date and time (preview with `?hour=13.5`)
 - `js/wind.js` – a gentle shared breeze that tilts the snow and carries the chimney smoke
 - `js/snow.js` – snowfall
 - `js/aurora.js` – northern lights on about one night in three (`?aurora=1` to preview)
