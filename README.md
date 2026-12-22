@@ -1,6 +1,6 @@
 # Quiet Tab
 
-A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, a countdown to Christmas, a short list of upcoming tests and assignments beside the clock, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, a menorah with all its candles lit, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button.
+A quiet Chrome new tab: a big thin clock (Jost) on a night-black sky with gentle `*` snow, a moon that shows the real phase for today, northern lights on some nights, a countdown to Christmas, a short list of upcoming tests and assignments beside the clock, and a tiny winter village along the bottom: a sledding hill, a lit Christmas tree with carolers, a menorah with all its candles lit, kids and a dog playing in the snow, an owl in a pine, a cabin whose lights go out one by one late at night, and Santa, who only visits when you press the Santa button: he lands on the roof, goes down the chimney and comes out the front door.
 
 ## Install (Chrome, Mac or Windows)
 1. On this page, click the green **Code** button, then **Download ZIP**. Unzip it.

@@ -1,4 +1,4 @@
-// Scene: a snowy hillside with a big lit-up Christmas tree and carolers in the middle, and a cabin, where Santa's sleigh lands,
+// Scene: a snowy hillside with a big lit-up Christmas tree and carolers in the middle, and a cabin, where Santa's sleigh lands on the roof,
 // drops off presents, and takes off again, but only when someone presses the Santa
 // button. In between, kids play in the snow, picking what to do at random so it never loops.
 (function (global) {
@@ -781,25 +781,43 @@
     }
 
     // ---------- story ----------
+    // Where the sleigh parks: runners along the left slope of the cabin roof, nose up toward the ridge.
+    // The reindeer stay in the air in front of it, hovering.
+    function roofPark() {
+      const { cabin, gy } = layout, top = gy - cabin.h;
+      return { x: cabin.x - 15, y: top + 3, tilt: -Math.atan2(54, cabin.w / 2 + 16) };
+    }
+    // where the two reindeer hover while the sleigh is parked: level, to the right of the chimney
+    function hoverSpots() {
+      const { cabin, gy } = layout, top = gy - cabin.h;
+      const x1 = Math.min(cabin.x + cabin.w + 48, W - 75 - 82 * S);   // narrow windows: keep the lead reindeer on screen
+      const up = (cabin.x + cabin.w + 48 - x1) * 0.7;              // ...and lift them clear of the chimney
+      return [{ x: x1, y: top - 70 - up }, { x: x1 + 82 * S, y: top - 80 - up }];
+    }
     function sleighPose(t) {
       if (t < 0) return null;
-      const { gy, landX } = layout;
-      if (t < 7) {                     // fly in
+      const { gy } = layout, park = roofPark();
+      if (t < 7) {                     // fly in high, come to a stop just above the roof, then settle down onto it
         const p = easeOut(t / 7);
-        const x = lerp(-420, landX, p);
+        const x = lerp(-420, park.x, p);
+        const above = park.y - 95;
         // stays up high until the whole team has passed over the big tree, then glides down
         const clear = layout.treeX + 125;
-        const h = 1 - easeInOut(clamp((x - clear) / (landX - clear), 0, 1));
-        const y = gy - 250 * h + Math.sin(t * 5) * 4 * h;
-        return { x, y, flying: y < gy - 2, moving: true, tilt: 0.22 * Math.sin(h * Math.PI) };
+        const h = 1 - easeInOut(clamp((x - clear) / (park.x - clear), 0, 1));
+        const settle = easeInOut(seg(t, 5.6, 7));
+        const y = above - (above - (gy - 250)) * h + Math.sin(t * 5) * 4 * h + 95 * settle;
+        const flare = easeInOut(seg(t, 5.4, 6.9));
+        return { x, y, flying: true, moving: true, roof: true, hover: easeInOut(seg(t, 4.8, 6.8)),
+                 tilt: 0.22 * Math.sin(h * Math.PI) * (1 - flare) + park.tilt * flare };
       }
-      if (t < 19.5) return { x: landX, y: gy, flying: false, moving: false, tilt: 0 };
-      if (t < 27) {                    // take off
-        const p = (t - 19.5) / 7.5;
-        const x = lerp(landX, W + 420, Math.pow(p, 1.7));
-        const lift = easeInOut(seg(t, 20.2, 24.5));
-        const y = gy - lift * 230 + Math.sin(t * 4) * 4 * lift * lift;
-        return { x, y, flying: lift > 0.01, moving: true, tilt: -0.28 * Math.sin(lift * Math.PI) };
+      if (t < 21) return { x: park.x, y: park.y, flying: false, moving: false, roof: true, hover: 1, tilt: park.tilt };
+      if (t < 28.5) {                  // lift off the roof
+        const p = (t - 21) / 7.5;
+        const x = lerp(park.x, W + 420, Math.pow(p, 1.7));
+        const lift = easeInOut(seg(t, 21.2, 26));
+        const y = park.y - lift * 200 + Math.sin(t * 4) * 4 * lift * lift;
+        const tilt = lerp(park.tilt, -0.28 * Math.sin(lift * Math.PI), easeInOut(seg(t, 21.4, 23.6)));
+        return { x, y, flying: true, moving: true, roof: true, hover: 1 - easeInOut(seg(t, 21, 22.6)), tilt };
       }
       return null;
     }
@@ -818,18 +836,18 @@
       drawOwl();
       drawSledders();
       drawBigTree(layout.treeX, gy + 2, now);
-      const doorOpen = easeInOut(seg(t, 12.9, 13.4)) - easeInOut(seg(t, 15.2, 15.7));
-      const kidWave = seg(t, 15.6, 16.1) - seg(t, 24, 24.6);
-      // late at night the cabin's lights go off one by one; Santa's knock wakes someone up
+      const doorOpen = easeInOut(seg(t, 12.0, 12.5)) - easeInOut(seg(t, 17.2, 17.7));   // he lets himself out, and back in
+      const kidWave = seg(t, 15.0, 15.5) - seg(t, 24, 24.6);
+      // late at night the cabin's lights go off one by one; Santa landing in the fireplace wakes someone up
       const hr = clockHour();
-      const wake = seg(t, 12.3, 12.9) - seg(t, 24, 26);
+      const wake = seg(t, 10.6, 11.2) - seg(t, 24, 26);
       const lightsFor = (offAt) => (hr >= 6 && hr < offAt) ? 1 : 0;
       const L = {
         left: Math.max(follow("lw", lightsFor(22.5), 1.5), wake * 0.9),
         eaves: follow("le", lightsFor(23.25), 1.5),
         right: Math.max(follow("rw", lightsFor(24), 1.5), wake)
       };
-      drawCabin(now, seg(t, 12.5, 13.5) - seg(t, 16, 18), doorOpen, Math.max(kidWave, 0) * Math.max(L.left, 0.6), L);
+      drawCabin(now, seg(t, 10.6, 11.5) - seg(t, 18, 20), doorOpen, Math.max(kidWave, 0) * Math.max(L.left, 0.6), L);
       // a shooting star now and then, at random
       if (now > starAt) { starP = 0; starAt = now + 30 + rng() * 60; }
       if (starP >= 0) { starP += dt / 1.1; drawShootingStar(starP); if (starP >= 1) starP = -1; }
@@ -843,65 +861,79 @@
       drawCarolers(now, dt);
 
       // chimney smoke
-      if (Math.random() < dt * 5) emit({ kind: "smoke", x: cabin.x + cabin.w - 31, y: gy - cabin.h - 60, vx: 5 + Math.random() * 8, vy: -16, r: 3 + Math.random() * 3, life: 4.5, max: 4.5 });
+      const inChimney = t > 9.3 && t < 19;   // no smoke while Santa is in the chimney
+      if (!inChimney && Math.random() < dt * 5) emit({ kind: "smoke", x: cabin.x + cabin.w - 31, y: gy - cabin.h - 60, vx: 5 + Math.random() * 8, vy: -16, r: 3 + Math.random() * 3, life: 4.5, max: 4.5 });
 
       // presents by the door
       const doorX = cabin.x + cabin.w / 2;
       const fadeOut = 1 - seg(t, 33, 35.5);
       const pop = (at) => Math.min(easeOut(seg(t, at, at + 0.35)) * (1 + 0.25 * Math.sin(seg(t, at, at + 0.35) * Math.PI)), 1.2) * fadeOut;
-      drawPresent(doorX - 58, gy + 2, 18, "#2f8f5b", "#f2c94c", pop(13.5));
-      drawPresent(doorX - 78, gy + 3, 14, "#3d6fd1", "#f4f1ea", pop(14.1));
-      drawPresent(doorX - 66, gy - 16, 11, "#e0a634", "#d23a33", pop(14.7));
+      drawPresent(doorX - 58, gy + 2, 18, "#2f8f5b", "#f2c94c", pop(13.9));
+      drawPresent(doorX - 78, gy + 3, 14, "#3d6fd1", "#f4f1ea", pop(14.4));
+      drawPresent(doorX - 66, gy - 16, 11, "#e0a634", "#d23a33", pop(14.9));
 
-      // footprints Santa leaves in the snow (they fill back in before the next visit)
+      // a few footprints from the door (they fill back in before the next visit)
       {
-        const sideX = landX + 110 * S, endX = doorX - 40;
-        const reach = t < 9.5 ? 0 : t < 12.5 ? easeInOut(seg(t, 9.5, 12.5)) : 1;
+        const reach = t < 12.6 ? 0 : t < 13.4 ? easeInOut(seg(t, 12.6, 13.4)) : 1;
         const fade = 1 - seg(t, 31, 34);
         if (reach > 0 && fade > 0) {
           ctx.fillStyle = `rgba(120, 138, 168, ${0.35 * fade})`;
-          for (let fx = sideX, i = 0; fx < lerp(sideX, endX, reach); fx += 11, i++) {
+          for (let fx = doorX - 4, i = 0; fx > lerp(doorX - 4, doorX - 34, reach); fx -= 11, i++) {
             ctx.beginPath(); ctx.ellipse(fx, gy + 9 + (i % 2) * 3, 3.2, 1.3, 0, 0, 7); ctx.fill();
           }
         }
       }
 
-      const santaBehind = (t >= 8.65 && t < 8.82) || (t > 17.78 && t < 17.95);   // still partly inside the sleigh
-      // Santa on foot: hop out, walk to the door, knock, set down presents, walk back, hop in.
+      const santaBehind = (t >= 8.3 && t < 8.45) || (t > 19.3 && t < 19.45);   // still partly inside the sleigh
+      // Santa on foot: hop out onto the ridge, onto the chimney, squeeze down it; come out the front door,
+      // set down presents, wave, go back in; pop up out of the chimney and hop back into the sleigh.
       // Each moment sets targets; follow() eases arms, turning, crouching and stride between them.
       const drawSantaOnFoot = () => {
-      if (t >= 8.65 && t < 17.95) {
-        const seat = { x: landX + 26 * S, y: gy - 6 * S };   // where his feet are when he's seated
-        const sideX = landX + 110 * S, front = gy + 8, doorStop = doorX - 44;
-        let x = sideX, y = front, tuck = 0;
+      const top = gy - cabin.h;
+      const park = roofPark(), cs = Math.cos(park.tilt), sn = Math.sin(park.tilt);
+      const seat = { x: park.x + 26 * S * cs + 6 * S * sn, y: park.y + 26 * S * sn - 6 * S * cs };   // his feet when seated
+      const ridge = { x: cabin.x + cabin.w / 2 + 6, y: top - 47 };
+      const rim = { x: cabin.x + cabin.w - 31, y: top - 59 };
+      const front = gy + 8, doorStop = doorX - 32;
+      const onFoot = (t >= 8.3 && t < 10.75) || (t >= 12.15 && t < 17.25) || (t >= 17.7 && t < 19.45);
+      if (onFoot) {
+        let x = rim.x, y = rim.y, tuck = 0, sink = 0;
         let arm = 0.3, wave = 0, crouch = 0, walking = 0, face = 1;
-        const jump = (p, x0, y0, x1, y1) => {
+        const jump = (p, x0, y0, x1, y1, hgt) => {
           const e = easeInOut(p);
           x = lerp(x0, x1, e);
-          y = lerp(y0, y1, e) - Math.sin(p * Math.PI) * 30;
+          y = lerp(y0, y1, e) - Math.sin(p * Math.PI) * (hgt || 24);
           tuck = Math.sin(p * Math.PI);
           arm = -2.2;
         };
-        if (t < 9.15) { jump(seg(t, 8.65, 9.15), seat.x, seat.y, sideX, front); }
-        else if (t < 9.45) { crouch = 0.7 * Math.sin(seg(t, 9.15, 9.45) * Math.PI); }   // soft landing
-        else if (t < 12.4) {
-          x = lerp(sideX, doorStop, easeInOut(seg(t, 9.45, 12.4)));
-          walking = 1; arm = 0.3;
+        if (t < 8.8) jump(seg(t, 8.3, 8.8), seat.x, seat.y, ridge.x, ridge.y);              // out of the sleigh onto the ridge
+        else if (t < 9.0) { x = ridge.x; y = ridge.y; crouch = 0.6 * Math.sin(seg(t, 8.8, 9.0) * Math.PI); }
+        else if (t < 9.45) jump(seg(t, 9.0, 9.45), ridge.x, ridge.y, rim.x, rim.y, 18);       // onto the chimney
+        else if (t < 9.8) { arm = -2.3 + Math.sin(t * 30) * 0.25; crouch = 0.2; }            // wiggle: a tight squeeze
+        else if (t < 10.75) { sink = easeInOut(seg(t, 9.8, 10.75)); arm = -2.4; }                // down he goes
+        else if (t < 13.0) {                                                                  // out the front door
+          face = -1; walking = 1;
+          const p = easeInOut(seg(t, 12.15, 13.0));
+          x = lerp(doorX, doorStop, p); y = lerp(gy + 1, front, p);
         }
-        else if (t < 15.05) {
-          x = doorStop;
-          if (t < 12.75) arm = 0.3;
-          else if (t < 13.3) arm = -1.4 + Math.max(0, Math.sin((t - 12.75) * 22)) * 0.35;   // knock knock
-          else { const k = Math.max(0, Math.sin(((t - 13.3) / 0.6) * Math.PI)); crouch = k; arm = 0.3 + k * 0.9; }   // set down a present
+        else if (t < 15.0) {
+          face = -1; x = doorStop; y = front;
+          const k = Math.max(0, Math.sin(seg(t, 13.6, 15.0) * Math.PI * 3)) * (t > 13.6 ? 1 : 0);
+          crouch = k; arm = 0.3 + k * 0.9;                                                    // set down the presents
         }
-        else if (t < 17.3) {
-          face = -1;
-          x = lerp(doorStop, sideX, easeInOut(seg(t, 15.3, 17.3)));
-          walking = t > 15.3 ? 1 : 0;
-          if (t > 15.7 && t < 16.6) { arm = -2.3; wave = 1; }   // wave back at the kid in the window
+        else if (t < 16.4) { x = doorStop; y = front; face = 1; if (t > 15.2 && t < 16.2) { arm = -2.3; wave = 1; } }   // wave at the kid in the window
+        else {                                                                                // back inside
+          walking = 1; face = 1;
+          const p = easeInOut(seg(t, 16.4, 17.2));
+          x = lerp(doorStop, doorX, p); y = lerp(front, gy + 1, p);
         }
-        else if (t < 17.55) { face = -1; crouch = 0.6 * Math.sin(seg(t, 17.3, 17.55) * Math.PI); }   // wind up
-        else { const p = seg(t, 17.55, 17.95); jump(p, sideX, front, seat.x, seat.y); face = p < 0.3 ? -1 : 1; arm = lerp(-2.2, -1.1, p); }   // turns to face forward as he drops into his seat
+        if (t >= 17.7) {                                                                       // up the chimney and back to the sleigh
+          x = rim.x; y = rim.y; face = -1; walking = 0; crouch = 0; wave = 0;
+          if (t < 18.5) { sink = 1 - easeOut(seg(t, 17.7, 18.5)); arm = -2.4; }
+          else if (t < 18.75) { crouch = 0.5 * Math.sin(seg(t, 18.5, 18.75) * Math.PI); arm = 0.3; }
+          else if (t < 19.05) jump(seg(t, 18.75, 19.05), rim.x, rim.y, ridge.x, ridge.y, 16);
+          else { const p = seg(t, 19.05, 19.45); jump(p, ridge.x, ridge.y, seat.x, seat.y, 20); face = p < 0.4 ? -1 : 1; arm = lerp(-2.2, -1.1, p); }
+        }
 
         const o = {
           walk: t * 9,
@@ -913,8 +945,20 @@
         };
         const waveAmt = follow("wave", wave, 10);
         o.arm = follow("arm", arm - Math.sin(o.walk) * 0.45 * o.stride * (1 - waveAmt), 14) + Math.sin(t * 13) * 0.35 * waveAmt;
-        shadow(x, 12 * S, front - y);
-        drawSantaFull(x, y, o);
+        const outside = t >= 12.15 && t < 17.25;
+        if (outside) {
+          shadow(x, 12 * S, front - y);
+          drawSantaFull(x, y, o);
+        } else {
+          // in the chimney: only what's above the rim shows, with the snowy lip in front of him
+          ctx.save();
+          ctx.beginPath(); ctx.rect(0, 0, W, rim.y + 2); ctx.clip();
+          drawSantaFull(x, y + sink * 75, o);
+          ctx.restore();
+          if (sink > 0 || (t > 9.45 && t < 18.75)) { ctx.fillStyle = C.snowLight; ctx.fillRect(cabin.x + cabin.w - 43, top - 57, 24, 3); }
+        }
+        if ((Math.abs(t - 9.8) < 0.04 || Math.abs(t - 18.1) < 0.04) && Math.random() < 0.5)
+          for (let k = 0; k < 4; k++) emit({ kind: "snow", x: rim.x + (Math.random() - 0.5) * 20, y: rim.y, vx: (Math.random() - 0.5) * 70, vy: -30 - Math.random() * 40, g: 180, life: 0.8, max: 0.8 });
       } else {
         // keep the smoothed values ready for his next hop out
         follow("face", 1, 9); follow("stride", 0, 8); follow("crouch", 0, 16); follow("arm", -1.1, 14); follow("wave", 0, 10);
@@ -922,16 +966,17 @@
     };
 
       const sp = sleighPose(t);
-      const sackLeft = 1 - seg(t, 13.3, 14.8);
+      const sackLeft = 1 - seg(t, 13.6, 15.0);
       if (sp) {
         const gallop = t * 14;
-        const gAmp = follow("gallop", sp.moving ? 1 : 0, 5);
+        const gAmp = follow("gallop", sp.moving ? 1 : 0.3, 5);   // legs paddle gently while they hover
         const above = layout.gy - sp.y;
-        shadow(sp.x + 45 * S, 55 * S, above);
-        shadow(sp.x + 150 * S, 26 * S, above);
-        shadow(sp.x + 232 * S, 26 * S, above);
+        const shade = above + (sp.roof ? 60 : 0);                // over the roof: no shadow on the snow
+        shadow(sp.x + 45 * S, 55 * S, shade);
+        shadow(sp.x + 150 * S, 26 * S, shade);
+        shadow(sp.x + 232 * S, 26 * S, shade);
         // idle reindeer life
-        const idle = !sp.moving;
+        const idle = !sp.moving && !sp.roof;
         const graze2 = follow("graze", idle ? clamp(Math.sin((t - 8.2) * 0.75) * 2 + 0.6, 0, 1) : 0, 6);
         const hop1 = idle ? Math.max(0, Math.sin(clamp((t - 11) * Math.PI / 0.6, 0, Math.PI))) * 10 + Math.max(0, Math.sin(clamp((t - 16) * Math.PI / 0.6, 0, Math.PI))) * 10 : 0;
         const dx1 = sp.x + 150 * S, dx2 = sp.x + 232 * S;
@@ -940,14 +985,18 @@
         // The team hangs off the sleigh: positions follow the sleigh's tilt, and the reins
         // run from the sleigh to each harness, so nobody comes unhitched in a climb or dive.
         const cs = Math.cos(sp.tilt), sn = Math.sin(sp.tilt);
-        const along = (off) => ({ x: sp.x + off * cs, y: sp.y + off * sn });
-        const local = (o, lx, ly, hop) => ({ x: o.x + lx * cs - ly * sn, y: o.y - hop + lx * sn + ly * cs });
+        // while the sleigh sits on the roof the team hovers level in front of it, clear of the chimney
+        const hv = sp.hover || 0, rt = sp.tilt * (1 - hv), rc = Math.cos(rt), rs = Math.sin(rt);
+        const along = (off, hx, hy) => ({ x: lerp(sp.x + off * cs, hx, hv), y: lerp(sp.y + off * sn, hy, hv) });
+        const localT = (c, s2) => (o, lx, ly, hop) => ({ x: o.x + lx * c - ly * s2, y: o.y - hop + lx * s2 + ly * c });
+        const local = localT(cs, sn), localR = localT(rc, rs);
         const air = clamp(above / 40, 0, 1);                       // flying bob fades in, no snap
-        const d1 = along(150 * S), d2 = along(232 * S);
+        const hov = sp.roof ? hoverSpots() : null;
+        const d1 = along(150 * S, hov ? hov[0].x : 0, hov ? hov[0].y : 0), d2 = along(232 * S, hov ? hov[1].x : 0, hov ? hov[1].y : 0);
         const hopA = hop1 + Math.sin(t * 7 + 1) * 3 * air, hopB = Math.sin(t * 7) * 3 * air;
         const front = local(sp, 86 * S, -30 * S, 0);                // sleigh's hitch point
-        const h1 = local(d1, -3 * S, -36 * S, hopA), h1b = local(d1, 16 * S, -34 * S, hopA);
-        const h2 = local(d2, -3 * S, -36 * S, hopB);
+        const h1 = localR(d1, -3 * S, -36 * S, hopA), h1b = localR(d1, 16 * S, -34 * S, hopA);
+        const h2 = localR(d2, -3 * S, -36 * S, hopB);
         ctx.strokeStyle = "rgba(232, 184, 74, 0.85)"; ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(front.x, front.y);
@@ -955,22 +1004,22 @@
         ctx.moveTo(h1b.x, h1b.y);
         ctx.quadraticCurveTo((h1b.x + h2.x) / 2, Math.max(h1b.y, h2.y) + 5, h2.x, h2.y);
         ctx.stroke();
-        drawReindeer(d1.x, d1.y, { gallop: gallop + 1.3, amp: gAmp, time: t, hop: hopA, tilt: sp.tilt });
-        drawReindeer(d2.x, d2.y, { gallop, amp: gAmp, nose: true, graze: graze2, time: t, hop: hopB, tilt: sp.tilt });
-        const seated = t < 8.65 || t >= 17.95;
+        drawReindeer(d1.x, d1.y, { gallop: gallop + 1.3, amp: gAmp, time: t, hop: hopA, tilt: rt });
+        drawReindeer(d2.x, d2.y, { gallop, amp: gAmp, nose: true, graze: graze2, time: t, hop: hopB, tilt: rt });
+        const seated = t < 8.3 || t >= 19.45;
         const waving = 0;
-        const waveAmt = follow("seatWave", t > 18.3 && t < 20.2 ? 1 : 0, 7);
-        const lean = -0.18 * Math.sin(Math.PI * seg(t, 19.6, 21.4)) + 0.12 * Math.sin(Math.PI * seg(t, 6.2, 7.4));
+        const waveAmt = follow("seatWave", t > 19.7 && t < 21.3 ? 1 : 0, 7);
+        const lean = -0.18 * Math.sin(Math.PI * seg(t, 21.1, 22.9)) + 0.12 * Math.sin(Math.PI * seg(t, 6.2, 7.4));
         if (santaBehind) drawSantaOnFoot();
         drawSleigh(sp.x, sp.y, { seated, sack: seated ? sackLeft : 0, time: t, wave: waving, waveAmt, tilt: sp.tilt, lean });
-        if (sp.flying && Math.random() < dt * 40) {
+        if (sp.flying && sp.moving && t > 0.3 && !(t > 6.4 && t < 21.4) && Math.random() < dt * 40) {
           emit({ kind: "spark", x: sp.x + Math.random() * 20, y: sp.y - Math.random() * 10, vx: -20 - Math.random() * 20, vy: 10 + Math.random() * 20, life: 1.4, max: 1.4 });
         }
         if (!sp.flying && sp.moving && Math.random() < dt * 30) {
           emit({ kind: "snow", x: sp.x, y: sp.y - 2, vx: -30 - Math.random() * 40, vy: -40 - Math.random() * 40, g: 160, life: 0.8, max: 0.8 });
         }
-        if (t > 6.6 && t < 7.4 && Math.random() < dt * 60) {
-          emit({ kind: "snow", x: sp.x + 90, y: gy - 2, vx: 20 + Math.random() * 60, vy: -50 - Math.random() * 60, g: 200, life: 0.9, max: 0.9 });
+        if (t > 6.6 && t < 7.4 && Math.random() < dt * 60) {          // snow kicked off the roof as the runners touch down
+          emit({ kind: "snow", x: sp.x + 30 + Math.random() * 50, y: sp.y - 22 - Math.random() * 20, vx: 20 + Math.random() * 60, vy: -50 - Math.random() * 60, g: 200, life: 0.9, max: 0.9 });
         }
       }
 
@@ -1605,7 +1654,7 @@
         santaT += dt;
         if (santaT > SANTA_LEN) { santaT = null; if (onChange) onChange(false); }
       }
-      const phase = santaT == null ? -1 : santaT > 0.5 && santaT < 6.5 ? santaRuns * 2 : santaT > 19.6 && santaT < 25 ? santaRuns * 2 + 1 : -1;
+      const phase = santaT == null ? -1 : santaT > 0.5 && santaT < 6.5 ? santaRuns * 2 : santaT > 21.1 && santaT < 26.5 ? santaRuns * 2 + 1 : -1;
       updateKids(dt, phase);
       updateDog(dt, phase);
       updateSledders(dt);
