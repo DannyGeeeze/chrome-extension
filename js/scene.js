@@ -903,8 +903,8 @@
         right: Math.max(follow("rw", lightsFor(24), 1.5), wake)
       };
       drawCabin(now, seg(t, 10.6, 11.5) - seg(t, 18, 20), doorOpen, Math.max(kidWave, 0) * Math.max(L.left, 0.6), L);
-      // a shooting star now and then, at random
-      if (now > starAt) { starP = 0; starAt = now + 30 + rng() * 60; }
+      // a shooting star now and then, at random, but only once it's dark
+      if (now > starAt) { if (daylight() < 0.1) starP = 0; starAt = now + 30 + rng() * 60; }
       if (starP >= 0) { starP += dt / 1.1; drawShootingStar(starP); if (starP >= 1) starP = -1; }
       drawLamp(layout.lampX, gy + 2, now);
       drawAngels();
