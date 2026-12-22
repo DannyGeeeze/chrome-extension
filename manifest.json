@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Quiet Tab",
-  "version": "1.9.2",
-  "description": "A quiet new tab: a big clock, gentle snow, a sky that follows the real sun and moon, northern lights, a tiny winter village with Santa, and what's due next.",
+  "version": "1.9.3",
+  "description": "A quiet new tab: a big clock, gentle snow, a sky that follows the real sun and moon, a tiny winter village, and what's due next.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
